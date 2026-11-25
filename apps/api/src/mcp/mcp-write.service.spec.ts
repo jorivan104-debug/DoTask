@@ -17,7 +17,7 @@ describe('McpWriteService', () => {
     myDayEntry: { upsert: jest.fn(), deleteMany: jest.fn() },
   };
   const workspaces = { assertTaskAccess: jest.fn() };
-  const tasks = { update: jest.fn(), addLink: jest.fn() };
+  const tasks = { update: jest.fn(), addLink: jest.fn(), archive: jest.fn(), restore: jest.fn() };
   const service = new McpWriteService(
     prisma as unknown as PrismaService,
     workspaces as unknown as WorkspacesService,
@@ -51,6 +51,22 @@ describe('McpWriteService', () => {
     expect(prisma.taskComment.create).toHaveBeenCalledWith({
       data: { taskId: 't1', userId: 'u1', body: '🤖 Claude: Enviado al cliente' },
     });
+  });
+
+  it('cancela como Claude, deja constancia y explica cómo deshacerlo', async () => {
+    const result = await service.archiveTask('u1', 't1', 'cancelled', 'El cliente lo descartó');
+    expect(tasks.archive).toHaveBeenCalledWith('t1', 'ws-1', 'cancelled', 'claude');
+    expect(prisma.taskComment.create).toHaveBeenCalledWith({
+      data: { taskId: 't1', userId: 'u1', body: '🤖 Claude: El cliente lo descartó' },
+    });
+    expect(result).toMatchObject({ archived: true, reason: 'cancelled' });
+    expect(result.note).toContain('restore_task');
+  });
+
+  it('restaura como Claude solo tareas a las que el usuario tiene acceso', async () => {
+    await service.restoreTask('u1', 't1');
+    expect(workspaces.assertTaskAccess).toHaveBeenCalledWith('t1', 'u1');
+    expect(tasks.restore).toHaveBeenCalledWith('t1', 'ws-1', 'claude');
   });
 
   it('solo vincula chats de claude.ai', async () => {

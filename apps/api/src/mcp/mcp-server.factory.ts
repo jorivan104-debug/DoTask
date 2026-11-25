@@ -382,6 +382,35 @@ export class McpServerFactory {
     );
 
     server.registerTool(
+      'archive_task',
+      {
+        title: 'Archivar o cancelar tarea',
+        description:
+          'Quita una tarea de todas las listas sin borrarla. reason="cancelled" la marca como cancelada ' +
+          '(algo que ya no se hará); reason="archived" solo la guarda. Queda en «Archivo» de la app y se ' +
+          'deshace con restore_task. Confirma con el usuario antes si no lo pidió explícitamente.',
+        inputSchema: {
+          task_id: z.string().uuid(),
+          reason: z.enum(['archived', 'cancelled']).default('archived'),
+          note: z.string().max(4000).optional().describe('Por qué, para dejar constancia'),
+        },
+        annotations: UPDATE,
+      },
+      async ({ task_id, reason, note }) => run(() => this.writes.archiveTask(userId, task_id, reason, note)),
+    );
+
+    server.registerTool(
+      'restore_task',
+      {
+        title: 'Restaurar tarea',
+        description: 'Devuelve a su lista una tarea archivada o cancelada.',
+        inputSchema: { task_id: z.string().uuid() },
+        annotations: UPDATE,
+      },
+      async ({ task_id }) => run(() => this.writes.restoreTask(userId, task_id)),
+    );
+
+    server.registerTool(
       'add_step',
       {
         title: 'Agregar paso',

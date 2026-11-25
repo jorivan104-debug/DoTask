@@ -60,7 +60,7 @@ export class McpTasksService {
 
   async listLists(userId: string, workspaceId?: string) {
     const lists = await this.prisma.taskList.findMany({
-      where: { project: { workspace: memberOf(userId), ...(workspaceId ? { workspaceId } : {}) } },
+      where: { project: { archivedAt: null, workspace: memberOf(userId), ...(workspaceId ? { workspaceId } : {}) } },
       select: locationSelect.select,
       orderBy: [{ project: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
       take: 500,
@@ -75,9 +75,14 @@ export class McpTasksService {
 
   async listTasks(userId: string, filter: ListTasksFilter) {
     const where: Prisma.TaskWhereInput = {
+      archivedAt: null,
       list: {
         ...(filter.listId ? { id: filter.listId } : {}),
-        project: { workspace: memberOf(userId), ...(filter.workspaceId ? { workspaceId: filter.workspaceId } : {}) },
+        project: {
+          archivedAt: null,
+          workspace: memberOf(userId),
+          ...(filter.workspaceId ? { workspaceId: filter.workspaceId } : {}),
+        },
       },
     };
     if (filter.status) where.status = filter.status;
@@ -158,6 +163,8 @@ export class McpTasksService {
         timezone: true,
         recurrence: true,
         completedAt: true,
+        archivedAt: true,
+        archiveReason: true,
         createdAt: true,
         updatedAt: true,
         source: true,
@@ -190,6 +197,9 @@ export class McpTasksService {
       timezone: task.timezone,
       recurrence: task.recurrence,
       completed_at: task.completedAt,
+      // Archivada o cancelada: no aparece en las listas; se restaura desde «Archivo» en la app.
+      archived_at: task.archivedAt,
+      archive_reason: task.archiveReason,
       created_at: task.createdAt,
       updated_at: task.updatedAt,
       last_changed_by: task.source,

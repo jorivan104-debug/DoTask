@@ -5,6 +5,8 @@ import { dueLabel, isOverdue } from '../../lib/day';
 import { type SmartTask, useToggleMyDay, useUpdateTask } from '../../hooks/useSmartLists';
 import { CategoryChip } from '../task-detail/CategoriesRow';
 import { STATUS_LABELS } from '../../lib/taskStatus';
+import ActionMenu from '../common/ActionMenu';
+import { useTaskActions } from './useTaskActions';
 
 type Props = {
   workspaceId: string;
@@ -27,6 +29,13 @@ export default function TaskRow({ workspaceId, task, ctx, showList = true, hideM
   const important = task.importance === 'high';
   const overdue = !completed && isOverdue(task.dueAt);
   const selected = params.get(TASK_PARAM) === task.id;
+  const closeIfOpen = () => {
+    if (!selected) return;
+    const next = new URLSearchParams(params);
+    next.delete(TASK_PARAM);
+    setParams(next);
+  };
+  const actions = useTaskActions(workspaceId, task, closeIfOpen);
 
   const open = () => {
     const next = new URLSearchParams(params);
@@ -119,6 +128,12 @@ export default function TaskRow({ workspaceId, task, ctx, showList = true, hideM
       >
         <Star className="h-[18px] w-[18px]" fill={important ? 'currentColor' : 'none'} />
       </button>
+
+      <ActionMenu
+        label={`Más acciones para ${task.title}`}
+        items={actions}
+        buttonClassName="md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100 md:aria-expanded:opacity-100"
+      />
     </li>
   );
 }

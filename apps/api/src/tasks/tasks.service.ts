@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type {
+  ArchiveReason,
   CreateLinkedResourceInput,
   CreateTaskInput,
   Recurrence,
@@ -184,6 +185,28 @@ export class TasksService {
   async remove(id: string, workspaceId: string) {
     await this.findInWorkspaceOrFail(id, workspaceId);
     await this.prisma.task.delete({ where: { id } });
+  }
+
+  /**
+   * Archiva (o cancela) una tarea: sale de todas las vistas y de los avisos, pero
+   * conserva pasos, notas y enlaces para poder restaurarla desde «Archivo».
+   */
+  async archive(id: string, workspaceId: string, reason: ArchiveReason, source: ChangeSource = 'user') {
+    await this.findInWorkspaceOrFail(id, workspaceId);
+    await this.prisma.task.update({
+      where: { id },
+      data: { archivedAt: new Date(), archiveReason: reason, source },
+    });
+    return { id, archived: true, reason };
+  }
+
+  async restore(id: string, workspaceId: string, source: ChangeSource = 'user') {
+    await this.findInWorkspaceOrFail(id, workspaceId);
+    await this.prisma.task.update({
+      where: { id },
+      data: { archivedAt: null, archiveReason: null, source },
+    });
+    return { id, archived: false };
   }
 
   // --- Pasos ---

@@ -65,6 +65,9 @@ model Project {
   name        String
   description String?
   sortOrder   Int      @default(0) @map("sort_order")
+  /// Proyecto archivado: no aparece en la barra lateral ni en las listas inteligentes,
+  /// pero se puede consultar y restaurar desde "Archivo".
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz()
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -73,6 +76,7 @@ model Project {
   links     ProjectLink[]
 
   @@index([workspaceId, sortOrder])
+  @@index([workspaceId, archivedAt])
   @@map("projects")
 }
 
@@ -132,6 +136,10 @@ model Task {
   reminderSentAt    DateTime? @map("reminder_sent_at") @db.Timestamptz()
   /// Cuándo se avisó que la tarea venció (se limpia si cambia `dueAt`).
   overdueNotifiedAt DateTime? @map("overdue_notified_at") @db.Timestamptz()
+  /// Tarea archivada o cancelada: sale de todas las vistas y se consulta en "Archivo".
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz()
+  /// archived | cancelled (solo cuando `archivedAt` no es nulo)
+  archiveReason  String?   @map("archive_reason")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -147,6 +155,7 @@ model Task {
   @@index([assigneeId])
   @@index([dueAt])
   @@index([remindAt])
+  @@index([archivedAt])
   @@map("tasks")
 }
 

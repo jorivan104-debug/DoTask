@@ -34,6 +34,8 @@ export interface TaskDetail {
   timezone: string | null;
   recurrence: Recurrence | null;
   completedAt: string | null;
+  archivedAt: string | null;
+  archiveReason: 'archived' | 'cancelled' | null;
   assigneeId: string | null;
   assignee: { id: string; displayName: string } | null;
   source: 'user' | 'claude';
@@ -43,7 +45,7 @@ export interface TaskDetail {
   steps: TaskStep[];
   categories: CategoryRef[];
   linkedResources: LinkedResource[];
-  location: TaskLocation;
+  location: TaskLocation & { projectArchived?: boolean };
 }
 
 export function useTaskDetail(workspaceId: string | undefined, taskId: string | null) {

@@ -229,6 +229,12 @@ export const pushSubscriptionSchema = z
 
 export const removePushSubscriptionSchema = z.object({ endpoint: z.string().max(2000) }).strict();
 
+/** Archivar una tarea: `cancelled` la marca como cancelada (sigue en «Archivo»). */
+export const archiveReasonSchema = z.enum(['archived', 'cancelled']);
+export const archiveTaskSchema = z.object({ reason: archiveReasonSchema.default('archived') }).strict();
+export type ArchiveReason = z.infer<typeof archiveReasonSchema>;
+export type ArchiveTaskInput = z.infer<typeof archiveTaskSchema>;
+
 export const devLoginSchema = z.object({ password: z.string().max(200) }).strict();
 
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;

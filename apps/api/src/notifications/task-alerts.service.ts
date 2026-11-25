@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { activeTasksIn } from '../tasks/task-view';
 import { PushService } from './push.service';
 
 const OPEN_STATUS = { not: 'completed' };
@@ -78,6 +79,7 @@ export class TaskAlertsService implements OnModuleInit, OnModuleDestroy {
     const tasks = await this.prisma.task.findMany({
       where: {
         status: OPEN_STATUS,
+        ...activeTasksIn(),
         reminderSentAt: null,
         remindAt: { lte: now, gte: new Date(now.getTime() - REMINDER_WINDOW_MS) },
       },
@@ -99,6 +101,7 @@ export class TaskAlertsService implements OnModuleInit, OnModuleDestroy {
     const tasks = await this.prisma.task.findMany({
       where: {
         status: OPEN_STATUS,
+        ...activeTasksIn(),
         overdueNotifiedAt: null,
         dueAt: { lte: now, gte: new Date(now.getTime() - OVERDUE_WINDOW_MS) },
       },

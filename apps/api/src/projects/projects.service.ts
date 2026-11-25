@@ -12,7 +12,7 @@ export class ProjectsService {
   async findByWorkspace(workspaceId: string) {
     await this.workspaces.ensureDefaultHierarchy(workspaceId);
     return this.prisma.project.findMany({
-      where: { workspaceId },
+      where: { workspaceId, archivedAt: null },
       orderBy: { sortOrder: 'asc' },
     });
   }
@@ -20,7 +20,18 @@ export class ProjectsService {
   async findOneOrFail(id: string, workspaceId: string) {
     const project = await this.prisma.project.findFirst({
       where: { id, workspaceId },
-      include: { links: { orderBy: { sortOrder: 'asc' } } },
+      include: {
+        links: { orderBy: { sortOrder: 'asc' } },
+        // Las listas viajan con el proyecto: la barra lateral no muestra los archivados.
+        taskLists: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            _count: { select: { tasks: { where: { status: { not: 'completed' }, archivedAt: null } } } },
+          },
+        },
+      },
     });
     if (!project) throw new NotFoundException('Project not found');
     return project;
@@ -60,5 +71,16 @@ export class ProjectsService {
   async remove(id: string, workspaceId: string) {
     await this.findOneOrFail(id, workspaceId);
     return this.prisma.project.delete({ where: { id } });
+  }
+
+  /** Archiva el proyecto completo: deja de verse en la barra lateral y en las listas inteligentes. */
+  async archive(id: string, workspaceId: string) {
+    await this.findOneOrFail(id, workspaceId);
+    return this.prisma.project.update({ where: { id }, data: { archivedAt: new Date() } });
+  }
+
+  async restore(id: string, workspaceId: string) {
+    await this.findOneOrFail(id, workspaceId);
+    return this.prisma.project.update({ where: { id }, data: { archivedAt: null } });
   }
 }

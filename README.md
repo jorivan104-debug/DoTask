@@ -92,6 +92,14 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - Cada ruta comprueba la membresía del espacio y que el proyecto, la lista o la tarea pertenezcan a ese espacio.
 - `helmet`, límite de 120 peticiones/min por cliente y 5/min en `invitations/accept` y `dev-login`.
 
+## Archivar, cancelar y eliminar
+
+- **Tareas**: menú «⋯» en cada fila y en el panel de detalle → *Archivar*, *Cancelar tarea* o *Eliminar* (con confirmación). Archivar y cancelar muestran «Deshacer».
+- **Proyectos**: menú «⋯» junto al nombre → *Archivar proyecto* (oculta el proyecto con todas sus listas) o *Eliminar proyecto*.
+- **Archivo** (`/workspaces/:id/archivo`, enlace al final de la barra lateral): proyectos archivados y tareas archivadas o canceladas, con filtros, *Restaurar* y *Eliminar*.
+- Lo archivado no aparece en listas, Mi día, sugerencias, contadores, avisos push ni en el conector de Claude. Columnas `archived_at` en `projects` y `archived_at` + `archive_reason` (`archived` | `cancelled`) en `tasks`; migración `20261125120000_archivar` (aditiva).
+- API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `POST …/projects/:id/archive`, `POST …/projects/:id/restore`, `GET …/archive`. Conector MCP: `archive_task` y `restore_task`.
+
 ## Conector de Claude (MCP)
 
 DoTask expone un servidor MCP remoto en `https://api.app-sprint.com/mcp` para añadirlo en Claude como conector personalizado.

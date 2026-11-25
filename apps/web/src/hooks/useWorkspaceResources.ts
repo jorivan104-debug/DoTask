@@ -15,7 +15,9 @@ export interface ProjectDto {
   description: string | null;
   workspaceId: string;
   sortOrder: number;
+  archivedAt?: string | null;
   links?: ProjectLinkDto[];
+  taskLists?: { id: string; name: string; _count: { tasks: number } }[];
 }
 
 export function useProjects(workspaceId: string | undefined) {

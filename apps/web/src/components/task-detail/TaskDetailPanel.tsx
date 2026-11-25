@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Star, Sun, SunDim, Trash2, X, Bot, ListTodo } from 'lucide-react';
+import { Archive, ArchiveRestore, Ban, Check, Star, Sun, SunDim, X, Bot, ListTodo } from 'lucide-react';
 import { useDayContext } from '../../hooks/useDayContext';
 import { type TaskPatch, useNavigation, useToggleMyDay, useUpdateTask } from '../../hooks/useSmartLists';
 import { useTaskDetail, useTaskDetailActions, type TaskDetail } from '../../hooks/useTaskDetail';
@@ -10,6 +10,10 @@ import RepeatRow from './RepeatRow';
 import CategoriesRow from './CategoriesRow';
 import StatusAssigneeRows from './StatusAssigneeRows';
 import LinksSection from './LinksSection';
+import ActionMenu from '../common/ActionMenu';
+import { useTaskActions } from '../tasks/useTaskActions';
+import { useTaskLifecycle } from '../../hooks/useArchive';
+import { showUndo } from '../../lib/undo';
 
 type Props = { workspaceId: string; taskId: string; onClose: () => void };
 
@@ -41,7 +45,9 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
   const navQ = useNavigation(workspaceId);
   const [title, setTitle] = useState<string | null>(null);
   const [notes, setNotes] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const lifecycle = useTaskLifecycle(workspaceId);
+  const taskActions = useTaskActions(workspaceId, task, onClose);
+  const archived = !!task.archivedAt;
 
   const completed = task.status === 'completed';
   const important = task.importance === 'high';
@@ -61,6 +67,35 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4">
+        {(archived || task.location.projectArchived) && (
+          <div
+            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ring-1 ${
+              task.archiveReason === 'cancelled'
+                ? 'bg-red-50 text-red-800 ring-red-200'
+                : 'bg-amber-50 text-amber-900 ring-amber-200'
+            }`}
+          >
+            {task.archiveReason === 'cancelled' ? <Ban className="h-4 w-4 shrink-0" /> : <Archive className="h-4 w-4 shrink-0" />}
+            <span className="flex-1">
+              {archived
+                ? `${task.archiveReason === 'cancelled' ? 'Cancelada' : 'Archivada'} el ${formatShortDate(task.archivedAt!)}`
+                : 'Está en un proyecto archivado'}
+            </span>
+            {archived && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await lifecycle.restore.mutateAsync(task.id);
+                  showUndo(`«${task.title}» volvió a su lista`);
+                }}
+                className="inline-flex items-center gap-1 font-semibold hover:underline"
+              >
+                <ArchiveRestore className="h-4 w-4" />
+                Restaurar
+              </button>
+            )}
+          </div>
+        )}
         <div className={card}>
           <div className="flex items-start gap-3 px-3 pt-3">
             <button
@@ -172,28 +207,22 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
         <span className="flex-1 text-center">
           {completed && task.completedAt ? `Completada el ${formatShortDate(task.completedAt)}` : `Creada el ${formatShortDate(task.createdAt)}`}
         </span>
-        {confirmDelete ? (
-          <span className="flex items-center gap-2">
-            ¿Eliminar?
-            <button
-              type="button"
-              onClick={async () => {
-                await actions.removeTask.mutateAsync();
-                onClose();
-              }}
-              className="font-semibold text-red-600 hover:underline"
-            >
-              Sí
-            </button>
-            <button type="button" onClick={() => setConfirmDelete(false)} className="hover:underline">
-              No
-            </button>
-          </span>
-        ) : (
-          <button type="button" onClick={() => setConfirmDelete(true)} aria-label="Eliminar tarea" className="rounded p-1.5 hover:bg-gray-100 hover:text-red-600">
-            <Trash2 className="h-4 w-4" />
+        {!archived && (
+          <button
+            type="button"
+            onClick={async () => {
+              await lifecycle.archive.mutateAsync({ taskId: task.id, reason: 'archived' });
+              onClose();
+              showUndo(`«${task.title}» se archivó`, () => lifecycle.restore.mutateAsync(task.id));
+            }}
+            title="Archivar tarea"
+            aria-label="Archivar tarea"
+            className="rounded p-1.5 hover:bg-gray-100 hover:text-gray-800"
+          >
+            <Archive className="h-4 w-4" />
           </button>
         )}
+        <ActionMenu label="Más acciones de la tarea" items={taskActions} direction="up" />
       </footer>
     </div>
   );

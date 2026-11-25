@@ -66,6 +66,26 @@ export class ProjectsController {
     return this.service.update(id, wid, body);
   }
 
+  @Post(':id/archive')
+  async archive(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.archive(id, wid);
+  }
+
+  @Post(':id/restore')
+  async restore(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.restore(id, wid);
+  }
+
   @Delete(':id')
   async remove(
     @Param('wid', ParseUUIDPipe) wid: string,

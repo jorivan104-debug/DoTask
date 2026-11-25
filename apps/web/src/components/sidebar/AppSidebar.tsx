@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
+import { Archive, Search, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDayContext } from '../../hooks/useDayContext';
 import { useNavigation, useSmartCounts } from '../../hooks/useSmartLists';
@@ -84,6 +85,20 @@ export default function AppSidebar({ workspaceId, selectedProjectId, onNavigate 
           <div className="mt-1">
             <NewProjectForm workspaceId={workspaceId} onCreated={onNavigate} />
           </div>
+        )}
+        {!filter && (
+          <NavLink
+            to={`/workspaces/${workspaceId}/archivo`}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `mt-2 flex min-h-10 items-center gap-3 rounded-md px-3 text-sm ${
+                isActive ? 'bg-blue-50 font-semibold text-blue-800' : 'text-gray-600 hover:bg-gray-100'
+              }`
+            }
+          >
+            <Archive className="h-[18px] w-[18px] shrink-0" aria-hidden />
+            Archivo
+          </NavLink>
         )}
       </nav>
 

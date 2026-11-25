@@ -7,6 +7,7 @@ import { DESKTOP_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import AppSidebar from '../sidebar/AppSidebar';
 import TaskDetailPanel from '../task-detail/TaskDetailPanel';
+import UndoToaster from '../common/UndoToaster';
 import { TASK_PARAM } from '../tasks/TaskRow';
 
 const COLLAPSED_KEY = 'dotask.sidebar.collapsed';
@@ -127,6 +128,7 @@ export default function WorkspaceLayout() {
           </div>
         )}
       </div>
+      <UndoToaster />
     </div>
   );
 }
