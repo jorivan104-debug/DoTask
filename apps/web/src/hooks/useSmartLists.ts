@@ -31,6 +31,7 @@ export interface SmartTask {
   remindAt: string | null;
   isRecurring: boolean;
   completedAt: string | null;
+  archivedAt: string | null;
   createdAt: string;
   assignee: { id: string; displayName: string } | null;
   inMyDay: boolean;
@@ -108,7 +109,10 @@ export function useListTasks(workspaceId: string | undefined, listId: string | u
   return useQuery({
     queryKey: ['workspace', workspaceId, 'list', listId, 'tasks', ctx.day],
     queryFn: () =>
-      apiFetch<{ list: { id: string; name: string; project: { id: string; name: string } }; tasks: SmartTask[] }>(
+      apiFetch<{
+        list: { id: string; name: string; project: { id: string; name: string; archivedAt: string | null } };
+        tasks: SmartTask[];
+      }>(
         `/v1/workspaces/${workspaceId}/lists/${listId}/tasks?${dayContextQuery(ctx)}`,
       ),
     enabled: !!workspaceId && !!listId,

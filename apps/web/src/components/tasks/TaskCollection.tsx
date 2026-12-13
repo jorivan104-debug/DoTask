@@ -11,6 +11,8 @@ type Props = {
   groupByDue?: boolean;
   showList?: boolean;
   hideMyDayTag?: boolean;
+  /** Proyecto archivado: filas sin acciones. */
+  readOnly?: boolean;
   emptyText: string;
 };
 
@@ -22,12 +24,13 @@ export default function TaskCollection({
   groupByDue = false,
   showList = true,
   hideMyDayTag = false,
+  readOnly = false,
   emptyText,
 }: Props) {
   const open = tasks.filter((t) => t.status !== 'completed');
   const done = tasks.filter((t) => t.status === 'completed');
   const row = (t: SmartTask) => (
-    <TaskRow key={t.id} workspaceId={workspaceId} task={t} ctx={ctx} showList={showList} hideMyDayTag={hideMyDayTag} />
+    <TaskRow key={t.id} workspaceId={workspaceId} task={t} ctx={ctx} showList={showList} hideMyDayTag={hideMyDayTag} readOnly={readOnly} />
   );
 
   if (tasks.length === 0) {

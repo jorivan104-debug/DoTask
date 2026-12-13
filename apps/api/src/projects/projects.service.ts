@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
+
+export const ARCHIVED_MESSAGE = 'El proyecto está archivado. Reactívalo para hacer cambios.';
 
 @Injectable()
 export class ProjectsService {
@@ -9,20 +11,46 @@ export class ProjectsService {
     private workspaces: WorkspacesService,
   ) {}
 
-  async findByWorkspace(workspaceId: string) {
-    await this.workspaces.ensureDefaultHierarchy(workspaceId);
-    return this.prisma.project.findMany({
-      where: { workspaceId },
-      orderBy: { sortOrder: 'asc' },
+  /** Proyectos activos (por defecto) o archivados del espacio. */
+  async findByWorkspace(workspaceId: string, archived = false) {
+    if (!archived) await this.workspaces.ensureDefaultHierarchy(workspaceId);
+    if (!archived) {
+      return this.prisma.project.findMany({
+        where: { workspaceId, archivedAt: null },
+        orderBy: { sortOrder: 'asc' },
+      });
+    }
+    const projects = await this.prisma.project.findMany({
+      where: { workspaceId, archivedAt: { not: null } },
+      orderBy: { archivedAt: 'desc' },
+      include: {
+        archivedBy: { select: { id: true, displayName: true } },
+        taskLists: { select: { _count: { select: { tasks: true } } } },
+      },
     });
+    return projects.map(({ taskLists, ...p }) => ({
+      ...p,
+      listCount: taskLists.length,
+      taskCount: taskLists.reduce((n, l) => n + l._count.tasks, 0),
+    }));
   }
 
   async findOneOrFail(id: string, workspaceId: string) {
     const project = await this.prisma.project.findFirst({
       where: { id, workspaceId },
-      include: { links: { orderBy: { sortOrder: 'asc' } } },
+      include: {
+        links: { orderBy: { sortOrder: 'asc' } },
+        archivedBy: { select: { id: true, displayName: true } },
+      },
     });
     if (!project) throw new NotFoundException('Project not found');
+    return project;
+  }
+
+  /** Para escrituras: el proyecto debe existir en el espacio y estar activo. */
+  async findActiveOrFail(id: string, workspaceId: string) {
+    const project = await this.findOneOrFail(id, workspaceId);
+    if (project.archivedAt) throw new ConflictException(ARCHIVED_MESSAGE);
     return project;
   }
 
@@ -53,12 +81,70 @@ export class ProjectsService {
     workspaceId: string,
     data: { name?: string; description?: string | null; sortOrder?: number },
   ) {
-    await this.findOneOrFail(id, workspaceId);
+    await this.findActiveOrFail(id, workspaceId);
     return this.prisma.project.update({ where: { id }, data });
   }
 
+  /** Lo que se archivaría: para el mensaje de confirmación. */
+  async archivePreview(id: string, workspaceId: string) {
+    const project = await this.findOneOrFail(id, workspaceId);
+    const where = { list: { projectId: id } };
+    const [listCount, taskCount, openTaskCount] = await Promise.all([
+      this.prisma.taskList.count({ where: { projectId: id } }),
+      this.prisma.task.count({ where }),
+      this.prisma.task.count({ where: { ...where, status: { not: 'completed' } } }),
+    ]);
+    return { id: project.id, name: project.name, archived: !!project.archivedAt, listCount, taskCount, openTaskCount };
+  }
+
+  /**
+   * Archiva el proyecto y marca como archivadas todas sus tareas (no como completadas:
+   * conservan su estado). Deja de verse en la barra lateral, las listas inteligentes,
+   * las notificaciones y el conector de Claude, pero no se borra nada.
+   */
+  async archive(id: string, workspaceId: string, userId: string) {
+    await this.findActiveOrFail(id, workspaceId);
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.task.updateMany({
+        where: { list: { projectId: id }, archivedAt: null },
+        data: { archivedAt: now },
+      });
+      const project = await tx.project.update({
+        where: { id },
+        data: { archivedAt: now, archivedById: userId },
+      });
+      return { project, archivedTasks: count };
+    });
+  }
+
+  /** Reactiva el proyecto y sus tareas tal como estaban. */
+  async restore(id: string, workspaceId: string) {
+    const current = await this.findOneOrFail(id, workspaceId);
+    if (!current.archivedAt) throw new ConflictException('El proyecto ya está activo');
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.task.updateMany({
+        where: { list: { projectId: id }, archivedAt: { not: null } },
+        // Al volver, las tareas pueden avisar de nuevo si vencen o tienen recordatorio.
+        data: { archivedAt: null },
+      });
+      const project = await tx.project.update({
+        where: { id },
+        data: { archivedAt: null, archivedById: null },
+      });
+      return { project, restoredTasks: count };
+    });
+  }
+
+  /**
+   * Borrado definitivo. Por seguridad solo se permite con proyectos ya archivados:
+   * nadie puede borrar por error un proyecto activo de un solo clic.
+   */
   async remove(id: string, workspaceId: string) {
-    await this.findOneOrFail(id, workspaceId);
+    const project = await this.findOneOrFail(id, workspaceId);
+    if (!project.archivedAt) {
+      throw new ConflictException('Solo se pueden eliminar proyectos archivados. Archívalo primero.');
+    }
     return this.prisma.project.delete({ where: { id } });
   }
 }

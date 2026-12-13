@@ -14,12 +14,14 @@ type Props = {
   showList?: boolean;
   /** Ocultar la etiqueta "Mi día" (en la propia vista Mi día sobra). */
   hideMyDayTag?: boolean;
+  /** Tarea archivada: se puede abrir, pero no completar ni marcar. */
+  readOnly?: boolean;
 };
 
 export const TASK_PARAM = 'tarea';
 
 /** Fila de tarea al estilo To Do: casilla, título, detalles y estrella. Al tocarla abre el detalle. */
-export default function TaskRow({ workspaceId, task, ctx, showList = true, hideMyDayTag = false }: Props) {
+export default function TaskRow({ workspaceId, task, ctx, showList = true, hideMyDayTag = false, readOnly = false }: Props) {
   const [params, setParams] = useSearchParams();
   const update = useUpdateTask(workspaceId);
   const toggleMyDay = useToggleMyDay(workspaceId, ctx);
@@ -68,7 +70,7 @@ export default function TaskRow({ workspaceId, task, ctx, showList = true, hideM
       <button
         type="button"
         onClick={() => update.mutate({ taskId: task.id, patch: { status: completed ? 'not_started' : 'completed' } })}
-        disabled={update.isPending}
+        disabled={update.isPending || readOnly}
         aria-label={completed ? 'Marcar como pendiente' : 'Marcar como completada'}
         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
           completed ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-400 text-transparent hover:text-blue-600'
@@ -91,7 +93,7 @@ export default function TaskRow({ workspaceId, task, ctx, showList = true, hideM
         )}
       </button>
 
-      {!completed && (
+      {!completed && !readOnly && (
         <button
           type="button"
           onClick={() => toggleMyDay.mutate({ taskId: task.id, add: !task.inMyDay })}
@@ -111,7 +113,7 @@ export default function TaskRow({ workspaceId, task, ctx, showList = true, hideM
       <button
         type="button"
         onClick={() => update.mutate({ taskId: task.id, patch: { importance: important ? 'normal' : 'high' } })}
-        disabled={update.isPending}
+        disabled={update.isPending || readOnly}
         title={important ? 'Quitar de importantes' : 'Marcar como importante'}
         aria-label={important ? 'Quitar de importantes' : 'Marcar como importante'}
         aria-pressed={important}

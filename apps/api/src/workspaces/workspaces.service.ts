@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -85,12 +85,16 @@ export class WorkspacesService {
   }
 
   /** Comprueba que una lista pertenece al espacio indicado (para mover tareas). */
+  /** La lista debe ser del espacio y de un proyecto activo (no se escribe en proyectos archivados). */
   async assertListInWorkspace(listId: string, workspaceId: string) {
     const list = await this.prisma.taskList.findFirst({
       where: { id: listId, project: { workspaceId } },
-      select: { id: true },
+      select: { id: true, project: { select: { archivedAt: true } } },
     });
     if (!list) throw new NotFoundException('TaskList not found');
+    if (list.project.archivedAt) {
+      throw new ConflictException('El proyecto está archivado. Reactívalo para hacer cambios.');
+    }
   }
 
   /** Comprueba que el usuario a asignar es miembro del espacio. */

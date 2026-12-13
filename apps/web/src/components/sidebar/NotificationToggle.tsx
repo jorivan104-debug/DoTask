@@ -1,5 +1,6 @@
 import { Bell, BellOff, BellRing, Smartphone } from 'lucide-react';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
+import { isDesktopApp, useNotificationPreferences, useUpdateNotificationPreferences } from '../../hooks/useNotifications';
 
 const MESSAGES: Record<string, string> = {
   unsupported: 'Este navegador no admite notificaciones.',
@@ -12,6 +13,20 @@ const MESSAGES: Record<string, string> = {
 /** Activa las alertas push (recordatorios y tareas vencidas) en este dispositivo. */
 export default function NotificationToggle() {
   const { status, busy, error, enable, disable, sendTest } = usePushNotifications();
+  const desktop = isDesktopApp();
+
+  if (desktop) {
+    return (
+      <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-xs">
+        <div className="flex items-center gap-2">
+          <BellRing className="h-4 w-4 shrink-0 text-blue-600" aria-hidden />
+          <span className="flex-1 font-medium text-gray-800">Notificaciones de Windows activas</span>
+        </div>
+        <p className="text-gray-500">DoTask sigue en la bandeja del sistema y te avisa aunque cierres la ventana.</p>
+        <DigestSetting />
+      </div>
+    );
+  }
 
   if (status === 'loading') return null;
 
@@ -60,6 +75,37 @@ export default function NotificationToggle() {
         </button>
       )}
       {error && <p className="mt-1.5 text-red-600">{error}</p>}
+      <div className="mt-2 border-t border-gray-200 pt-2">
+        <DigestSetting />
+      </div>
     </div>
+  );
+}
+
+const DIGEST_HOURS = [5, 6, 7, 8, 9, 10];
+
+/** Hora del resumen de la mañana ("Buenos días: tienes 3 tareas para hoy…"). */
+function DigestSetting() {
+  const prefs = useNotificationPreferences();
+  const update = useUpdateNotificationPreferences();
+  if (!prefs.data) return null;
+  const value = prefs.data.digestHour === null ? 'off' : String(prefs.data.digestHour);
+  return (
+    <label className="flex items-center gap-2 text-gray-700">
+      <span className="flex-1">Resumen de la mañana</span>
+      <select
+        value={value}
+        disabled={update.isPending}
+        onChange={(e) => update.mutate({ digestHour: e.target.value === 'off' ? null : Number(e.target.value) })}
+        className="rounded border border-gray-300 bg-white px-1.5 py-0.5 text-xs focus:border-blue-500 focus:outline-none"
+      >
+        <option value="off">Desactivado</option>
+        {DIGEST_HOURS.map((h) => (
+          <option key={h} value={h}>
+            {h}:00
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

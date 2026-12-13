@@ -3,7 +3,11 @@ import * as webpush from 'web-push';
 import { PushService } from './push.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-jest.mock('web-push', () => ({ setVapidDetails: jest.fn(), sendNotification: jest.fn() }));
+jest.mock('web-push', () => ({
+  setVapidDetails: jest.fn(),
+  sendNotification: jest.fn(),
+  generateVAPIDKeys: jest.fn(() => ({ publicKey: 'gen-pub', privateKey: 'gen-priv' })),
+}));
 
 const sub = (id: string) => ({ id, endpoint: `https://push.example/${id}`, p256dh: 'p', auth: 'a' });
 
@@ -16,6 +20,7 @@ describe('PushService', () => {
       update: jest.fn(),
       count: jest.fn(),
     },
+    appSetting: { findUnique: jest.fn(), upsert: jest.fn() },
   };
   const configWith = (values: Record<string, string>) =>
     ({ get: (key: string, fallback?: string) => values[key] ?? fallback }) as unknown as ConfigService;
@@ -33,6 +38,25 @@ describe('PushService', () => {
     expect(service.isConfigured).toBe(false);
     await expect(service.sendToUsers(['u1'], payload)).resolves.toBe(0);
     expect(prisma.pushSubscription.findMany).not.toHaveBeenCalled();
+  });
+
+  it('sin claves en el entorno las genera una vez y las guarda en la base de datos', async () => {
+    prisma.appSetting.findUnique.mockResolvedValue(null);
+    prisma.appSetting.upsert.mockImplementation(({ create }) => Promise.resolve(create));
+    const service = new PushService(prisma as unknown as PrismaService, configWith({}));
+    await service.onModuleInit();
+    expect(prisma.appSetting.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { key: 'vapid' }, update: {} }),
+    );
+    expect(service.publicKey).toBe('gen-pub');
+  });
+
+  it('reutiliza las claves guardadas', async () => {
+    prisma.appSetting.findUnique.mockResolvedValue({ value: { publicKey: 'db-pub', privateKey: 'db-priv' } });
+    const service = new PushService(prisma as unknown as PrismaService, configWith({}));
+    await service.onModuleInit();
+    expect(prisma.appSetting.upsert).not.toHaveBeenCalled();
+    expect(service.publicKey).toBe('db-pub');
   });
 
   it('reasigna el endpoint al usuario que se suscribe', async () => {

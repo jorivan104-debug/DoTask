@@ -82,7 +82,7 @@ Interpolación: `${VARIABLE}` en `docker-compose.yml`; valores por defecto solo 
 | `GOOGLE_REDIRECT_URI` | `https://api.app-sprint.com/v1/auth/callback`; debe estar en «URI de redireccionamiento autorizados» del cliente |
 | `PUBLIC_API_URL` | URL pública del API, `https://api.app-sprint.com` (valor por defecto del compose). Emisor OAuth del conector MCP de Claude; el servidor MCP queda en `/mcp` |
 | `SESSION_SECRET` | **Obligatoria.** Firma de las cookies, 48+ caracteres aleatorios (`openssl rand -base64 48`). Al cambiarla se cierran todas las sesiones |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Claves de las notificaciones push. Generar **una sola vez** con `npx web-push generate-vapid-keys` (cambiarlas invalida las suscripciones de todos los dispositivos). Vacías = app sin push |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Opcionales. Claves de las notificaciones push. Si faltan, el API las genera una vez y las guarda en la tabla `app_settings`. Si se definen, deben ser fijas (cambiarlas invalida las suscripciones de todos los dispositivos) |
 | `VAPID_SUBJECT` | Contacto para los servicios de push, `mailto:…` (por defecto `mailto:soporte@app-sprint.com`) |
 | `GOOGLE_PICKER_API_KEY` / `GOOGLE_CLOUD_PROJECT_NUMBER` | Opcionales. Selector de archivos de Google Drive (ver §6). Sin ellas, los archivos se vinculan pegando su enlace |
 | `TASK_ALERTS_ENABLED` | Opcional. `false` desactiva la revisión de recordatorios en esa instancia |
@@ -164,7 +164,7 @@ DoTask no guarda archivos: el usuario elige archivos de su Drive y se guarda sol
 4. **Preview Compose** en Dokploy: revisar fusión de redes y labels con el `docker-compose.yml` del repo.
 5. Tras el primer deploy con DB vacía, confirmar en logs del `api` que **`migrate deploy`** aplicó la migración inicial.
 7. **Migración `20261121120000_tareas_estilo_todo`** (elimina hitos y convierte subtareas en pasos): hacer un respaldo de Postgres antes (`pg_dump`). Es de un solo sentido.
-6. Notificaciones push: `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` definidas; en la app, barra lateral → «Alertas en este dispositivo» → activar y «Enviar notificación de prueba». En iPhone, primero Compartir → «Agregar a inicio» y abrir DoTask desde ese ícono.
+6. Notificaciones push (las claves VAPID se generan solas si no se definen): en la app, barra lateral → «Alertas en este dispositivo» → activar y «Enviar notificación de prueba». En iPhone, primero Compartir → «Agregar a inicio» y abrir DoTask desde ese ícono.
 
 ---
 

@@ -34,6 +34,7 @@ export interface TaskDetail {
   timezone: string | null;
   recurrence: Recurrence | null;
   completedAt: string | null;
+  archivedAt: string | null;
   assigneeId: string | null;
   assignee: { id: string; displayName: string } | null;
   source: 'user' | 'claude';

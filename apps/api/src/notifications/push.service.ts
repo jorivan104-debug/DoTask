@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as webpush from 'web-push';
 import type { PushSubscriptionInput } from '@dotask/shared';
@@ -15,34 +15,71 @@ export interface PushPayload {
 
 /** El servicio de push respondió que la suscripción ya no existe. */
 const GONE_STATUS = new Set([404, 410]);
+const VAPID_SETTING = 'vapid';
+
+interface VapidKeys {
+  publicKey: string;
+  privateKey: string;
+}
 
 /**
  * Envía notificaciones Web Push (VAPID) a los navegadores y celulares del usuario:
  * Android (Chrome / app TWA), iPhone (PWA en pantalla de inicio, iOS 16.4+) y escritorio.
+ *
+ * Claves: usa VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY si están definidas; si no, las genera
+ * una sola vez y las guarda en la base de datos, así el push funciona sin configuración.
  */
 @Injectable()
-export class PushService {
+export class PushService implements OnModuleInit {
   private readonly logger = new Logger(PushService.name);
-  readonly publicKey: string | null;
+  publicKey: string | null = null;
 
   constructor(
     private prisma: PrismaService,
-    config: ConfigService,
+    private config: ConfigService,
   ) {
-    const publicKey = config.get<string>('VAPID_PUBLIC_KEY');
-    const privateKey = config.get<string>('VAPID_PRIVATE_KEY');
-    const subject = config.get<string>('VAPID_SUBJECT', 'mailto:soporte@app-sprint.com');
-    if (publicKey && privateKey) {
-      webpush.setVapidDetails(subject, publicKey, privateKey);
-      this.publicKey = publicKey;
-    } else {
-      this.publicKey = null;
-      this.logger.warn('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY no configuradas: push desactivado');
+    // Si vienen por entorno quedan listas desde ya (también en pruebas).
+    const fromEnv = this.envKeys();
+    if (fromEnv) this.useKeys(fromEnv);
+  }
+
+  async onModuleInit() {
+    if (this.publicKey || this.config.get('NODE_ENV') === 'test') return;
+    try {
+      this.useKeys(await this.storedOrNewKeys());
+    } catch (error) {
+      this.logger.error(`No se pudieron preparar las claves VAPID: ${(error as Error).message}`);
     }
   }
 
   get isConfigured() {
     return this.publicKey !== null;
+  }
+
+  private envKeys(): VapidKeys | null {
+    const publicKey = this.config.get<string>('VAPID_PUBLIC_KEY');
+    const privateKey = this.config.get<string>('VAPID_PRIVATE_KEY');
+    return publicKey && privateKey ? { publicKey, privateKey } : null;
+  }
+
+  private async storedOrNewKeys(): Promise<VapidKeys> {
+    const stored = await this.prisma.appSetting.findUnique({ where: { key: VAPID_SETTING } });
+    if (stored) return stored.value as unknown as VapidKeys;
+    const keys = webpush.generateVAPIDKeys();
+    // Si otra réplica las creó a la vez, gana la primera y se usan esas.
+    const saved = await this.prisma.appSetting.upsert({
+      where: { key: VAPID_SETTING },
+      create: { key: VAPID_SETTING, value: { ...keys } },
+      update: {},
+    });
+    this.logger.log('Claves VAPID generadas y guardadas en la base de datos');
+    return saved.value as unknown as VapidKeys;
+  }
+
+  private useKeys(keys: VapidKeys) {
+    const subject = this.config.get<string>('VAPID_SUBJECT', 'mailto:soporte@app-sprint.com');
+    webpush.setVapidDetails(subject, keys.publicKey, keys.privateKey);
+    this.publicKey = keys.publicKey;
   }
 
   /** Un endpoint pertenece a un único dispositivo; si cambia de usuario, se reasigna. */

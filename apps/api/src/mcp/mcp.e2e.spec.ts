@@ -238,7 +238,9 @@ describe('Conector MCP (e2e)', () => {
     expect(prisma.task.create).not.toHaveBeenCalled();
 
     // Lista accesible: se crea con el usuario como responsable.
-    prisma.taskList.findFirst.mockResolvedValueOnce({ id: LIST_ID, project: { workspaceId: 'ws-1' } });
+    prisma.taskList.findFirst
+      .mockResolvedValueOnce({ id: LIST_ID, project: { workspaceId: 'ws-1' } })
+      .mockResolvedValueOnce({ id: LIST_ID, project: { archivedAt: null } });
     prisma.task.findFirst.mockResolvedValueOnce({
       id: TASK_ID,
       title: 'Preparar informe',

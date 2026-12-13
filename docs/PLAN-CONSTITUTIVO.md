@@ -365,6 +365,14 @@ Endpoints:
 - Otros proveedores de identidad (Microsoft, correo mágico) si se necesitan.
 - ~~Notificaciones: colas en Redis con BullMQ usando `tasks.remind_at`.~~ Hecho sin colas: ver §4.8.
 
+### 4.9 Archivar proyectos y bandeja de alertas — ✅ listo
+
+- `projects.archived_at` / `archived_by_id` y `tasks.archived_at`. Archivar (`POST /projects/:id/archive` con `{ confirmName }` igual al nombre) marca el proyecto y **todas sus tareas** como archivadas en una transacción, sin cambiar su estado. Reactivar (`POST /projects/:id/restore`) lo revierte. Un proyecto o tarea archivados son de solo lectura (409), no salen en navegación, listas inteligentes, avisos ni conector MCP, y `DELETE /projects/:id` solo funciona si ya está archivado. `GET /projects?archived=true` lista los archivados; `GET /projects/:id/archive-preview` da los conteos para la confirmación.
+- `notifications(user_id, kind, title, body, url, task_id, created_at, read_at)`: bandeja de alertas. `NotificationsService.notify` guarda y envía por push. `GET /v1/notifications?after=…` (la app de escritorio sondea así), `POST /v1/notifications/read`, `GET|PATCH /v1/notifications/preferences` (`timezone`, `digestHour`).
+- Resumen de la mañana: `users.timezone`, `users.digest_hour` (7 por defecto, null = desactivado) y `users.last_digest_day`. `TaskAlertsService.sendDigests` lo envía una vez al día entre la hora elegida y 6 h después, con las tareas para hoy (vencen hoy o están en Mi día) y las vencidas del usuario o sin responsable.
+- `app_settings`: guarda las claves VAPID generadas automáticamente cuando no hay `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`.
+- App de Windows 1.1.0: bandeja del sistema, «Iniciar con Windows» (arranca oculta) y notificaciones nativas a partir de la bandeja de alertas. Android: permiso `POST_NOTIFICATIONS` y `DelegationService` para que el push se muestre como notificación de la app.
+
 ### 4.8 Mi día y notificaciones push — ✅ listo
 
 **`my_day_entries`** — "Mi día" personal por usuario (como Microsoft To Do).

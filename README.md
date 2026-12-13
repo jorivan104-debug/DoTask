@@ -31,7 +31,8 @@ DoTask/
 
 - **Barra lateral estilo Microsoft To Do**: listas inteligentes con contadores (Mi día, Importante, Planeado, Asignado a mí, Tareas), proyectos plegables con sus listas, búsqueda, creación rápida de proyectos y listas, y panel deslizable en el celular.
 - **Mi día**: lista personal que se reinicia cada día, con panel de **Sugerencias** (pendientes de días anteriores, vencidas, para hoy, próximos 7 días, importantes).
-- **Notificaciones push** en celular y computador (Web Push): recordatorios y avisos de tareas vencidas. Requiere `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en el API (ver [docs/DEPLOY-DOKPLOY.md](docs/DEPLOY-DOKPLOY.md)).
+- **Alertas en todos los dispositivos**: recordatorios, tareas vencidas y un **resumen de la mañana** (por defecto a las 7:00 en la zona horaria del usuario). Se guardan en una bandeja (campana del encabezado) y llegan por Web Push al celular y al navegador. La app de Windows las muestra como notificaciones nativas, sigue en la bandeja del sistema al cerrar la ventana y puede iniciar con Windows. Las claves VAPID se generan solas si no se definen.
+- **Archivar proyectos**: con confirmación de seguridad (hay que escribir el nombre). El proyecto y sus tareas quedan archivados (no completados), dejan de verse y avisar, y se pueden reactivar desde «Proyectos archivados». Solo un proyecto archivado puede eliminarse por API.
 - **Panel de detalle de la tarea** como en To Do: pasos, Mi día, recordatorio, vencimiento, inicio, repetición, estado, responsable, categorías, archivos de Google Drive, chats de Claude y nota.
 - **Conector MCP** para que Claude revise, cree, edite y complete tareas.
 

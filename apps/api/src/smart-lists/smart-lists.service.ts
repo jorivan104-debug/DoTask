@@ -30,8 +30,9 @@ type Row = Prisma.TaskGetPayload<{ select: ReturnType<typeof taskSummarySelect> 
 export class SmartListsService {
   constructor(private prisma: PrismaService) {}
 
+  /** Tareas del espacio que no están archivadas (su proyecto está activo). */
   private inWorkspace(workspaceId: string): Prisma.TaskWhereInput {
-    return { list: { project: { workspaceId } } };
+    return { archivedAt: null, list: { project: { workspaceId, archivedAt: null } } };
   }
 
   whereFor(kind: SmartListKind, userId: string, ctx: DayContext): Prisma.TaskWhereInput {
@@ -67,7 +68,7 @@ export class SmartListsService {
   async listTasks(workspaceId: string, listId: string, userId: string, ctx: DayContext) {
     const list = await this.prisma.taskList.findFirst({
       where: { id: listId, project: { workspaceId } },
-      select: { id: true, name: true, project: { select: { id: true, name: true } } },
+      select: { id: true, name: true, project: { select: { id: true, name: true, archivedAt: true } } },
     });
     if (!list) throw new NotFoundException('TaskList not found');
     const tasks = await this.prisma.task.findMany({
@@ -167,7 +168,7 @@ export class SmartListsService {
   /** Proyectos con sus listas y el número de tareas pendientes de cada lista. */
   async navigation(workspaceId: string) {
     const projects = await this.prisma.project.findMany({
-      where: { workspaceId },
+      where: { workspaceId, archivedAt: null },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       select: {
         id: true,
@@ -191,6 +192,7 @@ export class SmartListsService {
 
   private async assertTaskInWorkspace(workspaceId: string, taskId: string) {
     const task = await this.prisma.task.findFirst({
+      // Las tareas archivadas no se pueden planear en Mi día.
       where: { id: taskId, ...this.inWorkspace(workspaceId) },
       select: { id: true },
     });

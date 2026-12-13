@@ -9,11 +9,15 @@ import { AuthGuard } from '../auth/auth.guard';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PushService } from './push.service';
+import { NotificationsService } from './notifications.service';
 
 @Controller('v1/push')
 @UseGuards(AuthGuard)
 export class PushController {
-  constructor(private push: PushService) {}
+  constructor(
+    private push: PushService,
+    private notifications: NotificationsService,
+  ) {}
 
   /** Clave pública VAPID para que el navegador cree la suscripción. */
   @Get('config')
@@ -46,7 +50,8 @@ export class PushController {
   /** Envía una notificación de prueba a todos los dispositivos del usuario. */
   @Post('test')
   async test(@CurrentUser() user: AuthUser) {
-    const delivered = await this.push.sendToUsers([user.id], {
+    const delivered = await this.notifications.notify([user.id], {
+      kind: 'test',
       title: 'DoTask',
       body: 'Las notificaciones están activas en este dispositivo.',
       url: '/',

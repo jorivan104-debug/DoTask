@@ -35,7 +35,7 @@ const prisma = {
     ),
   },
   workspace: { findMany: jest.fn().mockResolvedValue([]) },
-  project: { findFirst: jest.fn().mockResolvedValue({ id: IDS.pid }) },
+  project: { findFirst: jest.fn().mockResolvedValue({ id: IDS.pid, name: 'Web', archivedAt: null }), update: jest.fn() },
   taskList: { findFirst: jest.fn().mockResolvedValue({ id: IDS.lid }) },
   task: {
     findFirst: jest.fn().mockResolvedValue({ id: IDS.tid, listId: IDS.lid, status: 'not_started', dueAt: null, remindAt: null }),
@@ -238,6 +238,35 @@ describe('API (e2e)', () => {
         .get(smartUrl('smart/my-day?day=20-11-2026&dayStart=x&dayEnd=y'))
         .set('Cookie', cookieFor(ALICE.id))
         .expect(400);
+    });
+  });
+
+  describe('archivar proyectos', () => {
+    const archiveUrl = `/v1/workspaces/${WS_ALICE}/projects/${IDS.pid}/archive`;
+
+    it('exige escribir el nombre del proyecto para confirmar', async () => {
+      await request(app.getHttpServer()).post(archiveUrl).set('Cookie', cookieFor(ALICE.id)).send({}).expect(400);
+      await request(app.getHttpServer())
+        .post(archiveUrl)
+        .set('Cookie', cookieFor(ALICE.id))
+        .send({ confirmName: 'Otro proyecto' })
+        .expect(400);
+      expect(prisma.project.update).not.toHaveBeenCalled();
+    });
+
+    it('un no miembro no puede archivar', async () => {
+      await request(app.getHttpServer())
+        .post(archiveUrl)
+        .set('Cookie', cookieFor(BOB.id))
+        .send({ confirmName: 'Web' })
+        .expect(403);
+    });
+
+    it('no se puede eliminar un proyecto activo', async () => {
+      await request(app.getHttpServer())
+        .delete(`/v1/workspaces/${WS_ALICE}/projects/${IDS.pid}`)
+        .set('Cookie', cookieFor(ALICE.id))
+        .expect(409);
     });
   });
 

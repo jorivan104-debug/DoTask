@@ -32,6 +32,9 @@ export const updateProjectSchema = z
   .partial()
   .strict();
 
+/** Confirmación de seguridad: hay que escribir el nombre del proyecto para archivarlo. */
+export const archiveProjectSchema = z.object({ confirmName: z.string().trim().min(1).max(255) }).strict();
+
 export const createTaskListSchema = z.object({ name }).strict();
 
 export const updateTaskListSchema = z.object({ name, sortOrder }).partial().strict();
@@ -229,11 +232,22 @@ export const pushSubscriptionSchema = z
 
 export const removePushSubscriptionSchema = z.object({ endpoint: z.string().max(2000) }).strict();
 
+export const markNotificationsReadSchema = z
+  .object({ ids: z.array(z.string().uuid()).max(200).optional() })
+  .strict();
+
+/** Preferencias de alertas: zona horaria (la envía la app) y hora del resumen de la mañana. */
+export const notificationPreferencesSchema = z
+  .object({ timezone, digestHour: z.number().int().min(0).max(23).nullable() })
+  .partial()
+  .strict();
+
 export const devLoginSchema = z.object({ password: z.string().max(200) }).strict();
 
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
+export type ArchiveProjectInput = z.infer<typeof archiveProjectSchema>;
 export type CreateTaskListInput = z.infer<typeof createTaskListSchema>;
 export type UpdateTaskListInput = z.infer<typeof updateTaskListSchema>;
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
@@ -256,4 +270,6 @@ export type DayContext = z.infer<typeof dayContextSchema>;
 export type AddToMyDayInput = z.infer<typeof addToMyDaySchema>;
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 export type RemovePushSubscriptionInput = z.infer<typeof removePushSubscriptionSchema>;
+export type MarkNotificationsReadInput = z.infer<typeof markNotificationsReadSchema>;
+export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;

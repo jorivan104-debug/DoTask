@@ -80,11 +80,11 @@ export class McpWriteService {
     private tasks: TasksService,
   ) {}
 
-  /** Proyectos del espacio con sus listas. */
+  /** Proyectos activos del espacio con sus listas (los archivados no se muestran). */
   async listProjects(userId: string, workspaceId: string) {
     await this.workspaces.assertMembership(workspaceId, userId);
     const projects = await this.prisma.project.findMany({
-      where: { workspaceId },
+      where: { workspaceId, archivedAt: null },
       select: {
         id: true,
         name: true,
@@ -143,12 +143,13 @@ export class McpWriteService {
   async createList(userId: string, projectId: string, input: { name: string }) {
     const project = await this.prisma.project.findFirst({
       where: { id: projectId, workspace: memberOf(userId) },
-      select: { id: true, name: true },
+      select: { id: true, name: true, archivedAt: true },
     });
     if (!project) throw new NotFoundException('Proyecto no encontrado o sin acceso');
+    if (project.archivedAt) throw new BadRequestException('El proyecto está archivado; el usuario debe reactivarlo en la app.');
     const data = parse(createTaskListSchema, input);
     const list = await this.taskLists.create(projectId, data);
-    return { id: list.id, name: list.name, project };
+    return { id: list.id, name: list.name, project: { id: project.id, name: project.name } };
   }
 
   async createTask(userId: string, args: CreateTaskArgs) {

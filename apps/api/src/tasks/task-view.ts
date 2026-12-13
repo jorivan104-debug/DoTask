@@ -20,6 +20,7 @@ export const taskSummarySelect = (userId: string) =>
     remindAt: true,
     recurrence: true,
     completedAt: true,
+    archivedAt: true,
     createdAt: true,
     assignee: { select: USER_SELECT },
     myDayEntries: { where: { userId }, select: { day: true } },
@@ -42,6 +43,8 @@ export interface TaskSummaryDto {
   remindAt: Date | null;
   isRecurring: boolean;
   completedAt: Date | null;
+  /** Fecha en que se archivó su proyecto (la tarea es de solo lectura). */
+  archivedAt: Date | null;
   createdAt: Date;
   assignee: { id: string; displayName: string } | null;
   /** La tarea está en "Mi día" del usuario hoy. */
@@ -68,6 +71,7 @@ export function toTaskSummary(t: SummaryRow, day: string): TaskSummaryDto {
     remindAt: t.remindAt,
     isRecurring: t.recurrence !== null,
     completedAt: t.completedAt,
+    archivedAt: t.archivedAt,
     createdAt: t.createdAt,
     assignee: t.assignee,
     inMyDay: entryDay === day,

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type {
   CreateLinkedResourceInput,
@@ -11,6 +11,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { nextOccurrence } from './recurrence';
 import { taskDetailInclude, toTaskDetail } from './task-view';
+
+export const ARCHIVED_TASK_MESSAGE = 'La tarea es de un proyecto archivado. Reactiva el proyecto para editarla.';
 
 /** Quién origina el cambio (auditoría: la app o el conector de Claude). */
 export type ChangeSource = 'user' | 'claude';
@@ -37,11 +39,13 @@ export class TasksService {
     private workspaces: WorkspacesService,
   ) {}
 
+  /** Para escrituras: la tarea debe ser del espacio y no estar archivada (solo lectura). */
   async findInWorkspaceOrFail(id: string, workspaceId: string) {
     const task = await this.prisma.task.findFirst({
       where: { id, list: { project: { workspaceId } } },
     });
     if (!task) throw new NotFoundException('Task not found');
+    if (task.archivedAt) throw new ConflictException(ARCHIVED_TASK_MESSAGE);
     return task;
   }
 
@@ -55,6 +59,8 @@ export class TasksService {
   }
 
   async create(listId: string, workspaceId: string, data: CreateTaskInput, source: ChangeSource = 'user') {
+    // Cubre también al conector de Claude: no se crean tareas en proyectos archivados.
+    await this.workspaces.assertListInWorkspace(listId, workspaceId);
     await this.assertRelations(workspaceId, data);
     const maxOrder = await this.prisma.task.aggregate({
       where: { listId },
@@ -252,8 +258,10 @@ export class TasksService {
   private async findStepOrFail(taskId: string, stepId: string, workspaceId: string) {
     const step = await this.prisma.taskStep.findFirst({
       where: { id: stepId, taskId, task: { list: { project: { workspaceId } } } },
+      include: { task: { select: { archivedAt: true } } },
     });
     if (!step) throw new NotFoundException('Step not found');
+    if (step.task.archivedAt) throw new ConflictException(ARCHIVED_TASK_MESSAGE);
     return step;
   }
 

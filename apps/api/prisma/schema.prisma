@@ -14,6 +14,12 @@ model User {
   googleSub    String?  @unique @map("google_sub")
   email        String   @unique @db.Citext
   displayName  String   @map("display_name")
+  /// Zona horaria IANA del usuario (la informa la app); necesaria para el resumen de la mañana.
+  timezone      String?
+  /// Hora local (0-23) del resumen diario de tareas; null = desactivado.
+  digestHour    Int?      @default(7) @map("digest_hour")
+  /// Último día local en que se envió el resumen.
+  lastDigestDay DateTime? @map("last_digest_day") @db.Date
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -24,6 +30,8 @@ model User {
   sentInvitations    WorkspaceInvitation[]  @relation("InvitationSender")
   myDayEntries       MyDayEntry[]
   pushSubscriptions  PushSubscription[]
+  archivedProjects   Project[]              @relation("ProjectArchivedBy")
+  notifications      Notification[]
 
   @@map("users")
 }
@@ -65,14 +73,19 @@ model Project {
   name        String
   description String?
   sortOrder   Int      @default(0) @map("sort_order")
+  /// Archivado: deja de verse en la barra lateral y en las listas; se puede reactivar.
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz()
+  archivedById String?   @map("archived_by_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
-  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  taskLists TaskList[]
-  links     ProjectLink[]
+  workspace  Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  archivedBy User?         @relation("ProjectArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+  taskLists  TaskList[]
+  links      ProjectLink[]
 
   @@index([workspaceId, sortOrder])
+  @@index([workspaceId, archivedAt])
   @@map("projects")
 }
 
@@ -124,6 +137,8 @@ model Task {
   /// Patrón de repetición: { pattern: { type, interval, daysOfWeek? }, range: { type, endDate?, numberOfOccurrences? } }
   recurrence     Json?
   completedAt    DateTime? @map("completed_at") @db.Timestamptz()
+  /// Se marca al archivar su proyecto (y se limpia al reactivarlo). Una tarea archivada es de solo lectura.
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz()
   assigneeId     String?   @map("assignee_id") @db.Uuid
   sortOrder      Int       @default(0) @map("sort_order")
   /// Quién hizo el último cambio relevante: user | claude
@@ -278,4 +293,33 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+/// Bandeja de alertas del usuario. Cada aviso (recordatorio, tarea vencida, resumen) se guarda
+/// aquí y además se envía por push. La app de escritorio y la campana de la web leen de aquí.
+model Notification {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  /// reminder | overdue | digest | test
+  kind      String
+  title     String
+  body      String
+  url       String
+  taskId    String?   @map("task_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  readAt    DateTime? @map("read_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+/// Ajustes internos del servidor (p. ej. las claves VAPID generadas automáticamente).
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("app_settings")
 }

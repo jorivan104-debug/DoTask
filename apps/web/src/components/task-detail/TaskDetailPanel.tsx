@@ -58,9 +58,17 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
     setNotes(null);
   };
 
+  const archived = !!task.archivedAt;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4">
+      {archived && (
+        <p className="mx-3 mb-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+          Esta tarea es de un proyecto archivado: es de solo lectura. Reactiva el proyecto para editarla.
+        </p>
+      )}
+      {/* En un proyecto archivado, todos los controles quedan desactivados. */}
+      <fieldset disabled={archived} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4 disabled:opacity-80">
         <div className={card}>
           <div className="flex items-start gap-3 px-3 pt-3">
             <button
@@ -165,14 +173,14 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
             )}
           </select>
         </div>
-      </div>
+      </fieldset>
 
       <footer className="flex items-center gap-2 border-t border-gray-200 bg-white px-3 py-2.5 text-xs text-gray-500">
         {task.source === 'claude' && <Bot className="h-4 w-4 text-orange-600" aria-label="Último cambio hecho por Claude" />}
         <span className="flex-1 text-center">
           {completed && task.completedAt ? `Completada el ${formatShortDate(task.completedAt)}` : `Creada el ${formatShortDate(task.createdAt)}`}
         </span>
-        {confirmDelete ? (
+        {archived ? null : confirmDelete ? (
           <span className="flex items-center gap-2">
             ¿Eliminar?
             <button
