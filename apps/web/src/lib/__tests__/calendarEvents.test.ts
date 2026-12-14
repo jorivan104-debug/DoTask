@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { blockUsage, DUE_TASKS_CALENDAR, formatMinutes, toCalendarItems, type CalendarRangeDto } from '../calendarEvents';
+import {
+  blockUsage,
+  DUE_TASKS_CALENDAR,
+  formatMinutes,
+  occurrenceKey,
+  scopeOptionsFor,
+  toCalendarItems,
+  type CalendarRangeDto,
+} from '../calendarEvents';
 
 const data: CalendarRangeDto = {
   calendars: [
@@ -11,11 +19,13 @@ const data: CalendarRangeDto = {
       id: 'e1', calendarId: 'ws', title: 'Reunión', description: null, location: null,
       startAt: '2026-12-14T14:00:00Z', endAt: '2026-12-14T15:00:00Z', originalEndAt: null,
       allDay: false, color: null, busy: true, reminders: [], taskId: null, source: 'user', task: null,
+      timezone: null, recurrence: null, occurrenceStart: null, recurring: false,
     },
     {
       id: 'b1', calendarId: 'me', title: 'Revisar propuesta', description: null, location: null,
       startAt: '2026-12-14T15:00:00Z', endAt: '2026-12-14T16:00:00Z', originalEndAt: null,
       allDay: false, color: null, busy: true, reminders: [], taskId: 't1', source: 'user',
+      timezone: null, recurrence: null, occurrenceStart: null, recurring: false,
       task: { id: 't1', title: 'Revisar propuesta', status: 'completed', completedAt: '2026-12-14T15:40:00Z', list: { id: 'l1', name: 'Trabajo' } },
     },
   ],
@@ -67,5 +77,22 @@ describe('shortcutFor', () => {
     expect(shortcutFor('j')).toEqual({ type: 'next' });
     expect(shortcutFor('k')).toEqual({ type: 'prev' });
     expect(shortcutFor('z')).toBeNull();
+  });
+});
+
+describe('eventos que se repiten', () => {
+  it('cada repetición tiene su propio id en la vista', () => {
+    const base = data.events[0]!;
+    const a = { ...base, recurring: true, occurrenceStart: '2026-12-14T14:00:00Z' };
+    const b = { ...base, recurring: true, occurrenceStart: '2026-12-15T14:00:00Z', startAt: '2026-12-15T14:00:00Z' };
+    const items = toCalendarItems({ ...data, events: [a, b], tasks: [] });
+    expect(items.map((i) => i.id)).toEqual(['e1@2026-12-14T14:00:00Z', 'e1@2026-12-15T14:00:00Z']);
+    expect(items[1]!.extendedProps).toMatchObject({ eventId: 'e1', occurrenceStart: '2026-12-15T14:00:00Z', recurring: true });
+    expect(occurrenceKey(base)).toBe('e1');
+  });
+
+  it('si cambia la regla no se ofrece «Este evento»', () => {
+    expect(scopeOptionsFor(false).map((o) => o.value)).toEqual(['this', 'following', 'all']);
+    expect(scopeOptionsFor(true).map((o) => o.value)).toEqual(['following', 'all']);
   });
 });

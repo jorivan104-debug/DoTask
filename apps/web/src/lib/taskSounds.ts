@@ -85,7 +85,7 @@ export function setTapEnabled(on: boolean) {
 
 /** Sonido de cada tipo de aviso push cuando la app está abierta. */
 export function soundForPushKind(kind: unknown): SoundName | null {
-  if (kind === 'reminder' || kind === 'digest' || kind === 'test') return 'reminder';
+  if (kind === 'reminder' || kind === 'event' || kind === 'digest' || kind === 'test') return 'reminder';
   if (kind === 'overdue') return 'task-overdue';
   if (kind === 'claude') return 'claude-action';
   return null;

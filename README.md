@@ -110,7 +110,9 @@ Calendario estilo Google en `/workspaces/:id/calendario` (ítem «Calendario» d
 - Eventos: clic o arrastre sobre un hueco para crear; arrastrar para mover; estirar para cambiar la duración; clic para editar o borrar.
 - Las tareas con vencimiento salen en «Todo el día». Los bloques de tarea tienen borde punteado y casilla; al completar la tarea se **recortan** a la hora real (el futuro se borra y el pasado queda igual).
 - Calendarios: «Mi calendario» (personal) y uno del espacio, con casillas para mostrar u ocultar.
-- API: `GET …/calendar?from&to`, `GET|POST …/calendars`, `POST …/events`, `PATCH|DELETE …/events/:id`, `POST …/tasks/:id/schedule`. Migración `20261214120000_calendario` (aditiva).
+- **Repeticiones** (diaria, días laborables, semanal, mensual, anual; en la zona horaria del evento): al mover, editar o borrar una repetición se elige, como en Google, «Este evento», «Este evento y los siguientes» (parte la serie) o «Todos los eventos». Las excepciones se guardan en `calendar_event_exceptions`.
+- **Avisos de eventos** («Al empezar», 5, 10 o 30 min, 1 h o 1 día antes): push y campana, con el sonido `reminder`. Los revisa cada minuto `EventAlertsService` y cada aviso queda en `calendar_event_notifications`, así que nunca se repite. Calendario personal: avisa a su dueño; del espacio: a todos los miembros.
+- API: `GET …/calendar?from&to` (devuelve cada repetición con `occurrenceStart`), `GET|POST …/calendars`, `POST …/events`, `PATCH …/events/:id` (con `scope` y `occurrenceStart` para las repeticiones), `DELETE …/events/:id?scope&occurrenceStart`, `POST …/tasks/:id/schedule`. Migración `20261214120000_calendario` (aditiva).
 
 ## Identidad visual
 

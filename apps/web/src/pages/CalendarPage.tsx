@@ -8,11 +8,24 @@ import CalendarView from '../components/calendar/CalendarView';
 import TodayTasksPanel from '../components/calendar/TodayTasksPanel';
 import CalendarList from '../components/calendar/CalendarList';
 import EventDialog, { type EventDraft } from '../components/calendar/EventDialog';
+import RecurringScopeDialog from '../components/calendar/RecurringScopeDialog';
 import { TASK_PARAM } from '../components/tasks/TaskRow';
-import { useCalendarActions, useCalendarRange } from '../hooks/useCalendar';
+import { useCalendarActions, useCalendarRange, type EventInput } from '../hooks/useCalendar';
 import { useUpdateTask } from '../hooks/useSmartLists';
 import { DESKTOP_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
-import { CALENDAR_VIEWS, DEFAULT_BLOCK_MS, shortcutFor, toCalendarItems, type CalendarEventDto } from '../lib/calendarEvents';
+import {
+  CALENDAR_VIEWS,
+  DEFAULT_BLOCK_MS,
+  shortcutFor,
+  toCalendarItems,
+  type CalendarEventDto,
+  type EventScope,
+} from '../lib/calendarEvents';
+
+/** Cambio pendiente sobre un evento que se repite, a la espera de elegir a qué repeticiones afecta. */
+type PendingScope =
+  | { action: 'edit'; event: CalendarEventDto; patch: Partial<EventInput>; recurrenceChanged: boolean; revert?: () => void }
+  | { action: 'delete'; event: CalendarEventDto };
 
 const HIDDEN_KEY = 'dotask.calendar.hidden';
 
@@ -34,6 +47,7 @@ export default function CalendarPage() {
   const [editing, setEditing] = useState<CalendarEventDto | null>(null);
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [mobileTab, setMobileTab] = useState<'calendar' | 'tasks'>('calendar');
+  const [pending, setPending] = useState<PendingScope | null>(null);
   const [, setParams] = useSearchParams();
 
   const q = useCalendarRange(workspaceId, range?.from ?? null, range?.to ?? null);
@@ -43,7 +57,7 @@ export default function CalendarPage() {
 
   const items = useMemo(() => (data ? toCalendarItems(data, hidden) : []), [data, hidden]);
   const scheduled = useMemo(() => new Set((data?.events ?? []).flatMap((e) => (e.taskId ? [e.taskId] : []))), [data]);
-  const dialogOpen = !!editing || !!draft;
+  const dialogOpen = !!editing || !!draft || !!pending;
 
   const toggleHidden = (id: string) =>
     setHidden((prev) => {
@@ -91,20 +105,54 @@ export default function CalendarPage() {
   };
 
   const onEventClick = (arg: EventClickArg) => {
-    const { kind, eventId, taskId } = arg.event.extendedProps;
+    const { kind, taskId } = arg.event.extendedProps;
     if (kind === 'due-task' && taskId) return openTask(taskId);
-    const event = data?.events.find((e) => e.id === eventId);
+    const event = findEvent(arg.event.extendedProps);
     if (event) setEditing(event);
   };
 
+  const findEvent = ({ eventId, occurrenceStart }: { eventId?: string; occurrenceStart?: string | null }) =>
+    data?.events.find((e) => e.id === eventId && e.occurrenceStart === (occurrenceStart ?? null));
+
+  const close = () => {
+    setEditing(null);
+    setDraft(null);
+    setPending(null);
+  };
+
+  /** Guarda un cambio; si el evento se repite, primero pregunta a qué repeticiones afecta. */
+  const saveEvent = (event: CalendarEventDto, patch: Partial<EventInput>, recurrenceChanged: boolean, revert?: () => void) => {
+    if (event.recurring) return setPending({ action: 'edit', event, patch, recurrenceChanged, revert });
+    actions.update.mutate({ id: event.id, patch }, { onSuccess: close, onError: () => revert?.() });
+  };
+
+  const deleteEvent = (event: CalendarEventDto) => {
+    if (event.recurring) return setPending({ action: 'delete', event });
+    actions.remove.mutate({ id: event.id }, { onSuccess: close });
+  };
+
+  const confirmScope = (scope: EventScope) => {
+    if (!pending) return;
+    const target = { scope, occurrenceStart: pending.event.occurrenceStart };
+    if (pending.action === 'delete') {
+      actions.remove.mutate({ id: pending.event.id, target }, { onSuccess: close });
+      return;
+    }
+    const { revert } = pending;
+    actions.update.mutate({ id: pending.event.id, patch: pending.patch, target }, { onSuccess: close, onError: () => revert?.() });
+  };
+
+  const cancelScope = () => {
+    if (pending?.action === 'edit') pending.revert?.();
+    setPending(null);
+  };
+
   const onEventChange = (arg: EventDropArg | EventResizeDoneArg) => {
-    const { eventId } = arg.event.extendedProps;
+    const event = findEvent(arg.event.extendedProps);
+    if (!event) return arg.revert();
     const start = arg.event.start!;
     const end = arg.event.end ?? new Date(start.getTime() + DEFAULT_BLOCK_MS);
-    actions.update.mutate(
-      { id: eventId, patch: { startAt: start.toISOString(), endAt: end.toISOString(), allDay: arg.event.allDay } },
-      { onError: () => arg.revert() },
-    );
+    saveEvent(event, { startAt: start.toISOString(), endAt: end.toISOString(), allDay: arg.event.allDay }, false, () => arg.revert());
   };
 
   // Tarea soltada desde «Tareas de hoy»: se crea un bloque de 1 h (luego se estira).
@@ -119,11 +167,6 @@ export default function CalendarPage() {
 
   const onToggleTask = (taskId: string, completed: boolean) =>
     updateTask.mutate({ taskId, patch: { status: completed ? 'not_started' : 'completed' } });
-
-  const close = () => {
-    setEditing(null);
-    setDraft(null);
-  };
 
   const side = (
     <div className="flex min-h-0 flex-col gap-6">
@@ -175,23 +218,32 @@ export default function CalendarPage() {
           />
         </div>
       </div>
-      {dialogOpen && data && (
+      {(editing || draft) && data && (
         <EventDialog
-          key={editing?.id ?? 'new'}
+          key={editing ? `${editing.id}@${editing.occurrenceStart}` : 'new'}
           calendars={data.calendars}
           event={editing ?? undefined}
           draft={draft ?? undefined}
           busy={actions.create.isPending || actions.update.isPending || actions.remove.isPending}
-          onSave={(input) => {
-            if (editing) actions.update.mutate({ id: editing.id, patch: input }, { onSuccess: close });
+          onSave={(input, recurrenceChanged) => {
+            if (editing) saveEvent(editing, input, recurrenceChanged);
             else actions.create.mutate(input, { onSuccess: close });
           }}
-          onDelete={editing ? () => actions.remove.mutate(editing.id, { onSuccess: close }) : undefined}
+          onDelete={editing ? () => deleteEvent(editing) : undefined}
           onOpenTask={(taskId) => {
             close();
             openTask(taskId);
           }}
           onClose={close}
+        />
+      )}
+      {pending && (
+        <RecurringScopeDialog
+          action={pending.action}
+          recurrenceChanged={pending.action === 'edit' && pending.recurrenceChanged}
+          busy={actions.update.isPending || actions.remove.isPending}
+          onConfirm={confirmScope}
+          onCancel={cancelScope}
         />
       )}
     </div>

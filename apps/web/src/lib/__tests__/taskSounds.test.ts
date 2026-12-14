@@ -49,6 +49,7 @@ describe('soundForPushKind', () => {
     const { soundForPushKind } = await import('../taskSounds');
     expect(soundForPushKind('reminder')).toBe('reminder');
     expect(soundForPushKind('overdue')).toBe('task-overdue');
+    expect(soundForPushKind('event')).toBe('reminder');
     expect(soundForPushKind('claude')).toBe('claude-action');
     expect(soundForPushKind('otra')).toBeNull();
   });

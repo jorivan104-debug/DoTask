@@ -1,5 +1,7 @@
 /** Convierte lo que devuelve `GET /calendar` en eventos para la vista del calendario. */
 
+import type { Recurrence } from '../hooks/useSmartLists';
+
 export interface CalendarDto {
   id: string;
   name: string;
@@ -18,6 +20,11 @@ export interface CalendarEventDto {
   endAt: string;
   originalEndAt: string | null;
   allDay: boolean;
+  timezone: string | null;
+  recurrence: Recurrence | null;
+  /** Inicio que le toca por la regla a esta repetición (null si no se repite). */
+  occurrenceStart: string | null;
+  recurring: boolean;
   color: string | null;
   busy: boolean;
   reminders: number[];
@@ -54,7 +61,15 @@ export interface CalendarItem {
   textColor: string;
   editable: boolean;
   classNames: string[];
-  extendedProps: { kind: CalendarItemKind; eventId?: string; taskId?: string; completed: boolean; calendarId?: string };
+  extendedProps: {
+    kind: CalendarItemKind;
+    eventId?: string;
+    occurrenceStart?: string | null;
+    taskId?: string;
+    completed: boolean;
+    calendarId?: string;
+    recurring?: boolean;
+  };
 }
 
 /** Colores de las categorías en hex (los mismos nombres que usa el API). */
@@ -85,7 +100,7 @@ export function toCalendarItems(data: CalendarRangeDto, hidden: ReadonlySet<stri
     const completed = isBlock && e.task?.status === 'completed';
     const color = colorOf(e.color ?? calendars.get(e.calendarId)?.color);
     items.push({
-      id: e.id,
+      id: occurrenceKey(e),
       title: e.title,
       start: e.startAt,
       end: e.endAt,
@@ -95,7 +110,15 @@ export function toCalendarItems(data: CalendarRangeDto, hidden: ReadonlySet<stri
       textColor: color.text,
       editable: true,
       classNames: [isBlock ? 'dt-block' : 'dt-event', ...(completed ? ['dt-done'] : [])],
-      extendedProps: { kind: isBlock ? 'block' : 'event', eventId: e.id, taskId: e.taskId ?? undefined, completed, calendarId: e.calendarId },
+      extendedProps: {
+        kind: isBlock ? 'block' : 'event',
+        eventId: e.id,
+        occurrenceStart: e.occurrenceStart,
+        taskId: e.taskId ?? undefined,
+        completed,
+        calendarId: e.calendarId,
+        recurring: e.recurring,
+      },
     });
   }
   if (!hidden.has(DUE_TASKS_CALENDAR)) {
@@ -116,6 +139,36 @@ export function toCalendarItems(data: CalendarRangeDto, hidden: ReadonlySet<stri
     }
   }
   return items;
+}
+
+/** Id único de cada repetición en la vista (las de una serie comparten el id del evento). */
+export function occurrenceKey(e: Pick<CalendarEventDto, 'id' | 'occurrenceStart'>): string {
+  return e.occurrenceStart ? `${e.id}@${e.occurrenceStart}` : e.id;
+}
+
+/** Opciones de aviso de un evento, en minutos antes del inicio. */
+export const EVENT_REMINDER_OPTIONS = [
+  { value: '', label: 'Sin aviso' },
+  { value: '0', label: 'Al empezar' },
+  { value: '5', label: '5 minutos antes' },
+  { value: '10', label: '10 minutos antes' },
+  { value: '30', label: '30 minutos antes' },
+  { value: '60', label: '1 hora antes' },
+  { value: '1440', label: '1 día antes' },
+];
+
+/** Al cambiar o borrar un evento que se repite: a qué repeticiones afecta (como en Google). */
+export type EventScope = 'this' | 'following' | 'all';
+
+export const EVENT_SCOPE_OPTIONS: { value: EventScope; label: string }[] = [
+  { value: 'this', label: 'Este evento' },
+  { value: 'following', label: 'Este evento y los siguientes' },
+  { value: 'all', label: 'Todos los eventos' },
+];
+
+/** Qué opciones se ofrecen: si cambia la regla de repetición, «solo este» no tiene sentido. */
+export function scopeOptionsFor(recurrenceChanged: boolean) {
+  return recurrenceChanged ? EVENT_SCOPE_OPTIONS.filter((o) => o.value !== 'this') : EVENT_SCOPE_OPTIONS;
 }
 
 /** Id del «calendario» virtual de tareas con vencimiento (para mostrarlo u ocultarlo). */

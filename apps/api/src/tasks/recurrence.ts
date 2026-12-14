@@ -65,10 +65,10 @@ function normalize(p: LocalParts): LocalParts {
 const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 const dayIndex = (p: LocalParts) => Math.floor(Date.UTC(p.year, p.month - 1, p.day) / DAY_MS);
 const weekdayOf = (p: LocalParts) => new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay();
-const toLocalDay = (p: LocalParts) =>
+export const toLocalDay = (p: LocalParts) =>
   `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 
-function nextLocal(base: LocalParts, recurrence: Recurrence): LocalParts {
+export function nextLocal(base: LocalParts, recurrence: Recurrence): LocalParts {
   const { type, interval, daysOfWeek } = recurrence.pattern;
   switch (type) {
     case 'daily':
