@@ -158,8 +158,11 @@ describe('Conector MCP (e2e)', () => {
 
     const tools = await rpc(token, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }).expect(200);
     expect(tools.body.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
+      'find_free_time',
+      'get_day_agenda',
       'get_task',
       'list_categories',
+      'list_events',
       'list_lists',
       'list_members',
       'list_projects',
