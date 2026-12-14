@@ -97,7 +97,7 @@ function createWindow({ show = true } = {}) {
     title: 'DoTask',
     icon: ICON,
     autoHideMenuBar: true,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#F6F8FC',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

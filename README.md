@@ -101,6 +101,10 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - Lo archivado no aparece en listas, Mi día, sugerencias, contadores, avisos push ni en el conector de Claude. Columnas `archived_at` + `archived_by_id` en `projects` y `archived_at` + `archive_reason` (`archived` | `cancelled` | `project`) en `tasks`; migración única `20261213120000_archivar` (aditiva). `project` marca las tareas archivadas junto con su proyecto: son de solo lectura y vuelven al reactivarlo.
 - API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `POST …/projects/:id/archive`, `POST …/projects/:id/restore`, `GET …/archive`. Conector MCP: `archive_task`, `restore_task`, `delete_task` y `delete_project` (con vista previa y `confirm`).
 
+## Identidad visual
+
+Logo con destello (`branding/`, `components/brand/`), paleta de la guía como variables de Tailwind en `src/index.css` (`bg-brand`, `text-ink`, `bg-spark`…), íconos de la PWA y de Android, y celebración (`components/feedback/`) cuando se completa todo Mi día, junto con el sonido `all-done`.
+
 ## Sonidos
 
 Kit de 15 sonidos propios en `apps/web/public/sounds/` (mp3) y `apps/web/src/lib/sounds.ts`. Qué suena en cada acción lo decide `src/lib/taskSounds.ts` (con pruebas en `npm test --workspace=apps/web`):

@@ -3,6 +3,7 @@ import { apiFetch } from '../lib/api';
 import { dayContextQuery, type DayContext } from '../lib/day';
 import type { SmartListKind } from '../lib/smartLists';
 import { playSound } from '../lib/sounds';
+import { celebrate } from '../lib/celebrate';
 import { cachedMyDay, findCachedTask, soundForTaskPatch } from '../lib/taskSounds';
 
 export interface TaskLocation {
@@ -180,6 +181,7 @@ export function useUpdateTask(workspaceId: string | undefined) {
     onMutate: ({ taskId, patch }) => {
       const sound = soundForTaskPatch(patch, findCachedTask(qc, workspaceId, taskId), cachedMyDay(qc, workspaceId));
       if (sound) void playSound(sound);
+      if (sound === 'all-done') celebrate({ title: '¡Mi día está listo!', message: 'Completaste todo lo de hoy.' });
     },
     mutationFn: ({ taskId, patch }: { taskId: string; patch: TaskPatch }) =>
       apiFetch<{ id: string; nextTaskId: string | null }>(`/v1/workspaces/${workspaceId}/tasks/${taskId}`, {
