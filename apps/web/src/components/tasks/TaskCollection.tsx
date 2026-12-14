@@ -2,6 +2,7 @@ import type { SmartTask } from '../../hooks/useSmartLists';
 import { PLANNED_GROUP_LABELS, plannedGroup, type DayContext, type PlannedGroup } from '../../lib/day';
 import TaskRow from './TaskRow';
 import TaskSection from './TaskSection';
+import EmptyState from '../feedback/EmptyState';
 
 type Props = {
   workspaceId: string;
@@ -34,7 +35,7 @@ export default function TaskCollection({
   );
 
   if (tasks.length === 0) {
-    return <p className="mt-10 text-center text-sm text-gray-500">{emptyText}</p>;
+    return <EmptyState title={emptyText} />;
   }
 
   let openContent: React.ReactNode;

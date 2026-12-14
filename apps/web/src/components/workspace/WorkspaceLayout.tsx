@@ -11,6 +11,8 @@ import NotificationBell from '../notifications/NotificationBell';
 import { useSyncTimezone } from '../../hooks/useNotifications';
 import { useAppSounds } from '../../hooks/useAppSounds';
 import UndoToaster from '../common/UndoToaster';
+import Logo from '../brand/Logo';
+import CelebrationHost from '../feedback/CelebrationHost';
 import { TASK_PARAM } from '../tasks/TaskRow';
 
 const COLLAPSED_KEY = 'dotask.sidebar.collapsed';
@@ -76,8 +78,8 @@ export default function WorkspaceLayout() {
           >
             {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
           </button>
-          <Link to="/" className="shrink-0 text-lg font-bold text-gray-900 hover:text-gray-700">
-            DoTask
+          <Link to="/" className="shrink-0 hover:opacity-80" aria-label="DoTask, inicio">
+            <Logo size={28} />
           </Link>
           <span className="text-gray-300" aria-hidden>
             /
@@ -137,6 +139,7 @@ export default function WorkspaceLayout() {
         )}
       </div>
       <UndoToaster />
+      <CelebrationHost />
     </div>
   );
 }
