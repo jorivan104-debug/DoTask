@@ -10,6 +10,8 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: f
 const CREATE_ONLY = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 /** Modifica tareas existentes (reversible desde la app); nunca borra. */
 const UPDATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+/** Borra datos de forma definitiva. */
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
 
 export const WRITE_SCOPE = 'tasks:write';
 
@@ -76,7 +78,7 @@ export function toRecurrence(input: RepeatInput | null | undefined): Recurrence 
  * Crea un servidor MCP por petición, ligado al usuario del token.
  * Lectura (scope `tasks:read`): espacios, proyectos, listas, miembros, categorías y tareas.
  * Escritura (scope `tasks:write`): crear proyectos, listas y tareas; editar y completar
- * tareas, pasos, Mi día y vínculos con chats. Nunca borra.
+ * tareas, pasos, Mi día y vínculos con chats; eliminar tareas y proyectos (con confirmación).
  */
 @Injectable()
 export class McpServerFactory {
@@ -99,7 +101,9 @@ export class McpServerFactory {
           (canWrite
             ? 'Para crear: create_task necesita un list_id (búscalo con list_lists o list_projects). ' +
               'Si el usuario trabaja la tarea en este chat, pasa chat_url para vincularla. ' +
-              'Antes de completar una tarea, confirma con el usuario si no lo pidió explícitamente. '
+              'Antes de completar una tarea, confirma con el usuario si no lo pidió explícitamente. ' +
+              'Eliminar no se puede deshacer: antes de delete_task o delete_project con confirm: true, llama sin confirm para ver qué se borraría, ' +
+              'muéstraselo al usuario y espera su sí explícito en el chat. '
             : '') +
           'Las fechas van en ISO 8601 con zona horaria; "hoy" y "Mi día" se calculan con la zona horaria del usuario.',
       },
@@ -464,6 +468,43 @@ export class McpServerFactory {
       },
       async ({ task_id, chat_url, chat_title }) =>
         run(() => this.writes.linkChat(userId, task_id, chat_url, chat_title)),
+    );
+
+    server.registerTool(
+      'delete_task',
+      {
+        title: 'Eliminar tarea',
+        description:
+          'Elimina una tarea con sus pasos, categorías, enlaces y comentarios. NO se puede deshacer. ' +
+          'Sin confirm (o con confirm: false) no borra nada y devuelve qué se eliminaría. ' +
+          'Usa confirm: true solo después de que el usuario lo apruebe explícitamente en el chat. ' +
+          'Si solo quiere cerrarla, usa complete_task.',
+        inputSchema: {
+          task_id: z.string().uuid(),
+          confirm: z.boolean().optional().describe('true = borrar de verdad (el usuario ya lo aprobó)'),
+        },
+        annotations: DESTRUCTIVE,
+      },
+      async ({ task_id, confirm }) => run(() => this.writes.deleteTask(userId, task_id, confirm === true)),
+    );
+
+    server.registerTool(
+      'delete_project',
+      {
+        title: 'Eliminar proyecto',
+        description:
+          'Elimina un proyecto con TODAS sus listas y tareas, incluidas las completadas. NO se puede deshacer. ' +
+          'Solo funciona con proyectos archivados: si está activo, el usuario debe archivarlo primero en la app. ' +
+          'Sin confirm (o con confirm: false) no borra nada y devuelve cuántas listas y tareas se perderían. ' +
+          'Usa confirm: true solo después de mostrarle esas cifras al usuario y de que lo apruebe explícitamente.',
+        inputSchema: {
+          project_id: z.string().uuid(),
+          confirm: z.boolean().optional().describe('true = borrar de verdad (el usuario ya lo aprobó)'),
+        },
+        annotations: DESTRUCTIVE,
+      },
+      async ({ project_id, confirm }) =>
+        run(() => this.writes.deleteProject(userId, project_id, confirm === true)),
     );
 
     return server;

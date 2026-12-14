@@ -94,6 +94,26 @@ export class ProjectsService {
     return this.prisma.project.update({ where: { id }, data });
   }
 
+  /** Lo que se perdería al eliminar el proyecto: sus listas y todas sus tareas (también las completadas). */
+  async deletionSummary(id: string, workspaceId: string) {
+    const project = await this.prisma.project.findFirst({
+      where: { id, workspaceId },
+      select: { id: true, name: true, _count: { select: { taskLists: true } } },
+    });
+    if (!project) throw new NotFoundException('Project not found');
+    const [tasks, completedTasks] = await Promise.all([
+      this.prisma.task.count({ where: { list: { projectId: id } } }),
+      this.prisma.task.count({ where: { list: { projectId: id }, status: 'completed' } }),
+    ]);
+    return {
+      id: project.id,
+      name: project.name,
+      lists: project._count.taskLists,
+      tasks,
+      openTasks: tasks - completedTasks,
+    };
+  }
+
   /** Lo que se archivaría: para el mensaje de confirmación. */
   async archivePreview(id: string, workspaceId: string) {
     const project = await this.findOneOrFail(id, workspaceId);
@@ -155,6 +175,9 @@ export class ProjectsService {
     if (!project.archivedAt) {
       throw new ConflictException('Solo se pueden eliminar proyectos archivados. Archívalo primero.');
     }
-    return this.prisma.project.delete({ where: { id } });
+    // Listas, tareas, pasos, enlaces y entradas de Mi día caen en cascada.
+    const summary = await this.deletionSummary(id, workspaceId);
+    await this.prisma.project.delete({ where: { id } });
+    return { deleted: true, ...summary };
   }
 }

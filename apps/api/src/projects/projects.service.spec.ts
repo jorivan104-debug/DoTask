@@ -69,8 +69,9 @@ describe('ProjectsService — archivar', () => {
     prisma.project.findFirst.mockResolvedValue(active);
     await expect(service.remove('p1', WS)).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.project.delete).not.toHaveBeenCalled();
-    prisma.project.findFirst.mockResolvedValue(archived);
-    await service.remove('p1', WS);
+    prisma.project.findFirst.mockResolvedValue({ ...archived, _count: { taskLists: 2 } });
+    prisma.task.count.mockResolvedValueOnce(7).mockResolvedValueOnce(4);
+    await expect(service.remove('p1', WS)).resolves.toMatchObject({ deleted: true, lists: 2, tasks: 7, openTasks: 3 });
     expect(prisma.project.delete).toHaveBeenCalledWith({ where: { id: 'p1' } });
   });
 

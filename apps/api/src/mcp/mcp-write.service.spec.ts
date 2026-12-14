@@ -13,15 +13,17 @@ describe('McpWriteService', () => {
   const prisma = {
     taskComment: { create: jest.fn() },
     task: { findFirst: jest.fn() },
+    project: { findFirst: jest.fn() },
     category: { findMany: jest.fn() },
     myDayEntry: { upsert: jest.fn(), deleteMany: jest.fn() },
   };
   const workspaces = { assertTaskAccess: jest.fn() };
-  const tasks = { update: jest.fn(), addLink: jest.fn(), archive: jest.fn(), restore: jest.fn() };
+  const tasks = { update: jest.fn(), addLink: jest.fn(), archive: jest.fn(), restore: jest.fn(), remove: jest.fn() };
+  const projects = { deletionSummary: jest.fn(), remove: jest.fn() };
   const service = new McpWriteService(
     prisma as unknown as PrismaService,
     workspaces as unknown as WorkspacesService,
-    {} as ProjectsService,
+    projects as unknown as ProjectsService,
     {} as TaskListsService,
     tasks as unknown as TasksService,
   );
@@ -67,6 +69,46 @@ describe('McpWriteService', () => {
     await service.restoreTask('u1', 't1');
     expect(workspaces.assertTaskAccess).toHaveBeenCalledWith('t1', 'u1');
     expect(tasks.restore).toHaveBeenCalledWith('t1', 'ws-1', 'claude');
+  });
+
+  it('delete_task sin confirm no borra y devuelve una vista previa', async () => {
+    const res = await service.deleteTask('u1', 't1', false);
+    expect(tasks.remove).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ preview: true, will_delete: { id: 't1', title: 'Informe' } });
+  });
+
+  it('delete_task con confirm borra la tarea en su espacio', async () => {
+    const res = await service.deleteTask('u1', 't1', true);
+    expect(tasks.remove).toHaveBeenCalledWith('t1', 'ws-1');
+    expect(res).toMatchObject({ deleted: true, task: { id: 't1', title: 'Informe' } });
+  });
+
+  it('delete_project sin confirm solo cuenta lo que se perdería', async () => {
+    prisma.project.findFirst.mockResolvedValue({ id: 'p1', workspaceId: 'ws-1', archivedAt: new Date() });
+    projects.deletionSummary.mockResolvedValue({ id: 'p1', name: 'Web', lists: 2, tasks: 7, openTasks: 3 });
+    const res = await service.deleteProject('u1', 'p1', false);
+    expect(projects.remove).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ preview: true, will_delete: { project: 'Web', lists: 2, tasks: 7, open_tasks: 3 } });
+  });
+
+  it('delete_project con confirm borra y no toca proyectos ajenos', async () => {
+    prisma.project.findFirst.mockResolvedValue({ id: 'p1', workspaceId: 'ws-1', archivedAt: new Date() });
+    projects.remove.mockResolvedValue({ deleted: true, id: 'p1', name: 'Web', lists: 2, tasks: 7, openTasks: 3 });
+    await expect(service.deleteProject('u1', 'p1', true)).resolves.toMatchObject({ deleted: true, project: 'Web' });
+    expect(projects.remove).toHaveBeenCalledWith('p1', 'ws-1');
+
+    prisma.project.findFirst.mockResolvedValue(null);
+    projects.remove.mockClear();
+    await expect(service.deleteProject('u1', 'otro', true)).rejects.toThrow('Proyecto no encontrado');
+    expect(projects.remove).not.toHaveBeenCalled();
+  });
+
+  it('delete_project no borra un proyecto activo: pide archivarlo primero', async () => {
+    prisma.project.findFirst.mockResolvedValue({ id: 'p1', workspaceId: 'ws-1', archivedAt: null });
+    const res = await service.deleteProject('u1', 'p1', true);
+    expect(projects.remove).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ deleted: false });
+    expect(res.note).toContain('archiv');
   });
 
   it('solo vincula chats de claude.ai', async () => {

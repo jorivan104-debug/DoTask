@@ -88,6 +88,16 @@ export class ProjectsController {
     return this.service.restore(id, wid);
   }
 
+  @Get(':id/deletion-summary')
+  async deletionSummary(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.deletionSummary(id, wid);
+  }
+
   @Get(':id')
   async findOne(
     @Param('wid', ParseUUIDPipe) wid: string,

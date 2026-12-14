@@ -68,7 +68,8 @@ export interface UpdateTaskArgs {
  * Escrituras del conector MCP (scope `tasks:write`). Reutiliza los servicios de la
  * API REST, así que Claude puede hacer exactamente lo que el usuario puede hacer en
  * la app: toda operación comprueba antes la membresía del espacio. Los cambios
- * quedan marcados con `source = claude`. No borra nada.
+ * quedan marcados con `source = claude`. Solo borra con `confirm: true`; sin él
+ * devuelve una vista previa de lo que se eliminaría.
  */
 @Injectable()
 export class McpWriteService {
@@ -279,6 +280,64 @@ export class McpWriteService {
     });
     const link = await this.tasks.addLink(taskId, workspaceId, data);
     return { id: link.id, task_id: taskId, title: link.displayName, url: link.webUrl };
+  }
+
+  /**
+   * Elimina una tarea con sus pasos, categorías, enlaces y comentarios. Sin `confirm`
+   * solo describe lo que se borraría. No se puede deshacer.
+   */
+  async deleteTask(userId: string, taskId: string, confirm: boolean) {
+    const workspaceId = await this.workspaceOfTask(userId, taskId);
+    const preview = await this.summary(userId, taskId);
+    if (!confirm) {
+      return {
+        preview: true,
+        will_delete: preview,
+        note: 'No se borró nada. Pide confirmación al usuario y vuelve a llamar con confirm: true. No se puede deshacer.',
+      };
+    }
+    await this.tasks.remove(taskId, workspaceId);
+    return { deleted: true, task: { id: preview.id, title: preview.title, location: preview.location } };
+  }
+
+  /**
+   * Elimina un proyecto con todas sus listas y tareas (también las completadas). Sin
+   * `confirm` solo cuenta lo que se borraría. No se puede deshacer.
+   */
+  async deleteProject(userId: string, projectId: string, confirm: boolean) {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, workspace: memberOf(userId) },
+      select: { id: true, workspaceId: true, archivedAt: true },
+    });
+    if (!project) throw new NotFoundException('Proyecto no encontrado o sin acceso');
+    // Igual que en la app: solo se eliminan proyectos archivados (el usuario lo archiva en la app).
+    if (!project.archivedAt) {
+      return {
+        deleted: false,
+        note: 'Solo se pueden eliminar proyectos archivados. Pide al usuario que lo archive primero en la app (menú «⋯» del proyecto → Archivar proyecto).',
+      };
+    }
+    if (!confirm) {
+      const summary = await this.projects.deletionSummary(project.id, project.workspaceId);
+      return {
+        preview: true,
+        will_delete: {
+          project: summary.name,
+          lists: summary.lists,
+          tasks: summary.tasks,
+          open_tasks: summary.openTasks,
+        },
+        note: 'No se borró nada. Muestra estas cifras al usuario, pide confirmación y vuelve a llamar con confirm: true. No se puede deshacer.',
+      };
+    }
+    const result = await this.projects.remove(project.id, project.workspaceId);
+    return {
+      deleted: true,
+      project: result.name,
+      lists: result.lists,
+      tasks: result.tasks,
+      open_tasks: result.openTasks,
+    };
   }
 
   private async summary(userId: string, taskId: string) {
