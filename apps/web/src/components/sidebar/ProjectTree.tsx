@@ -4,6 +4,7 @@ import { ChevronRight, FolderClosed, FolderOpen, ListTodo, Plus } from 'lucide-r
 import { type NavProject, useCreateListInProject } from '../../hooks/useSmartLists';
 import { listPath, projectDetailPath } from '../../lib/workspacePaths';
 import { readStored, writeStored } from '../../lib/storage';
+import ListDropTarget from '../dnd/ListDropTarget';
 import SidebarItem from './SidebarItem';
 
 type Props = {
@@ -78,7 +79,7 @@ export default function ProjectTree({ workspaceId, projects, selectedProjectId, 
               <div className="mt-0.5 space-y-0.5">
                 <ul className="space-y-0.5">
                   {project.lists.map((l) => (
-                    <li key={l.id}>
+                    <ListDropTarget key={l.id} listId={l.id} name={l.name}>
                       <SidebarItem
                         to={listPath(workspaceId, l.id)}
                         icon={ListTodo}
@@ -88,7 +89,7 @@ export default function ProjectTree({ workspaceId, projects, selectedProjectId, 
                         indent
                         onNavigate={onNavigate}
                       />
-                    </li>
+                    </ListDropTarget>
                   ))}
                 </ul>
                 {!query && <NewListForm workspaceId={workspaceId} project={project} />}

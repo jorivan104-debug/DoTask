@@ -1,4 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { Bell, Check, ListChecks, Paperclip, Repeat, Star, Sun, SunDim } from 'lucide-react';
 import type { DayContext } from '../../lib/day';
 import { dueLabel, isOverdue } from '../../lib/day';
@@ -38,6 +40,17 @@ export default function TaskRow({ workspaceId, task, ctx, showList = true, hideM
     setParams(next);
   };
   const actions = useTaskActions(workspaceId, task, closeIfOpen);
+  // Arrastrar: ordenar dentro de la vista (si es ordenable) o soltar en otra lista de la barra lateral.
+  const { setNodeRef, transform, transition, isDragging, attributes, listeners } = useSortable({
+    id: task.id,
+    disabled: readOnly,
+    data: { type: 'task', title: task.title, listId: task.location.listId },
+  });
+  const dragAttributes = { ...attributes, role: undefined };
+  const onDragKeyDown = (e: React.KeyboardEvent) => {
+    // Solo la fila en sí (no sus botones) arranca el arrastre con el teclado.
+    if (e.target === e.currentTarget) listeners?.onKeyDown?.(e);
+  };
 
   const open = () => {
     const next = new URLSearchParams(params);
@@ -72,9 +85,15 @@ export default function TaskRow({ workspaceId, task, ctx, showList = true, hideM
 
   return (
     <li
-      className={`group flex items-center gap-3 rounded-md px-3 py-2.5 shadow-sm ring-1 transition ${
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition: transition }}
+      {...dragAttributes}
+      {...listeners}
+      onKeyDown={onDragKeyDown}
+      aria-roledescription="tarea arrastrable"
+      className={`group flex items-center gap-3 rounded-md px-3 py-2.5 shadow-sm ring-1 transition focus-visible:outline-2 focus-visible:outline-blue-500 ${
         selected ? 'bg-blue-50 ring-blue-300' : 'bg-white ring-gray-200 hover:bg-gray-50'
-      }`}
+      } ${isDragging ? 'opacity-40' : ''}`}
     >
       <button
         type="button"

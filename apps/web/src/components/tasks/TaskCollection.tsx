@@ -1,8 +1,10 @@
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { SmartTask } from '../../hooks/useSmartLists';
 import { PLANNED_GROUP_LABELS, plannedGroup, type DayContext, type PlannedGroup } from '../../lib/day';
 import TaskRow from './TaskRow';
 import TaskSection from './TaskSection';
 import EmptyState from '../feedback/EmptyState';
+import { useReorderHandler } from '../dnd/dragRegistry';
 
 type Props = {
   workspaceId: string;
@@ -15,6 +17,8 @@ type Props = {
   /** Proyecto archivado: filas sin acciones. */
   readOnly?: boolean;
   emptyText: string;
+  /** Ordenar arrastrando las pendientes: id del contenedor y qué hacer con el orden nuevo. */
+  reorder?: { containerId: string; onReorder: (ids: string[]) => void };
 };
 
 /** Tareas pendientes (agrupadas o no) y, al final, la sección plegable "Completadas". */
@@ -27,7 +31,10 @@ export default function TaskCollection({
   hideMyDayTag = false,
   readOnly = false,
   emptyText,
+  reorder,
 }: Props) {
+  const sortable = !!reorder && !groupByDue && !readOnly;
+  useReorderHandler(sortable ? reorder!.containerId : null, (ids) => reorder?.onReorder(ids));
   const open = tasks.filter((t) => t.status !== 'completed');
   const done = tasks.filter((t) => t.status === 'completed');
   const row = (t: SmartTask) => (
@@ -51,7 +58,14 @@ export default function TaskCollection({
       </TaskSection>
     ));
   } else {
-    openContent = <ul className="mt-4 space-y-1.5">{open.map(row)}</ul>;
+    const list = <ul className="mt-4 space-y-1.5">{open.map(row)}</ul>;
+    openContent = sortable ? (
+      <SortableContext id={reorder!.containerId} items={open.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+        {list}
+      </SortableContext>
+    ) : (
+      list
+    );
   }
 
   return (

@@ -36,7 +36,8 @@ describe('SmartListsService', () => {
     task: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn() },
     project: { findMany: jest.fn() },
     taskList: { findFirst: jest.fn() },
-    myDayEntry: { upsert: jest.fn(), deleteMany: jest.fn() },
+    myDayEntry: { upsert: jest.fn(), deleteMany: jest.fn(), findUnique: jest.fn(), aggregate: jest.fn(), count: jest.fn(), update: jest.fn() },
+    $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
   };
   const service = new SmartListsService(prisma as unknown as PrismaService);
 
@@ -123,12 +124,31 @@ describe('SmartListsService', () => {
   describe('Mi día', () => {
     it('agrega con upsert (una entrada por usuario y tarea)', async () => {
       prisma.task.findFirst.mockResolvedValue({ id: 't1' });
+      prisma.myDayEntry.findUnique.mockResolvedValue(null);
+      prisma.myDayEntry.aggregate.mockResolvedValue({ _max: { sortOrder: 2 } });
       await service.addToMyDay(WS, USER, 't1', '2026-11-20');
+      // Lo nuevo va al final de Mi día.
       expect(prisma.myDayEntry.upsert).toHaveBeenCalledWith({
         where: { userId_taskId: { userId: USER, taskId: 't1' } },
-        create: { userId: USER, taskId: 't1', day: toDbDay('2026-11-20') },
-        update: { day: toDbDay('2026-11-20') },
+        create: { userId: USER, taskId: 't1', day: toDbDay('2026-11-20'), sortOrder: 3 },
+        update: { day: toDbDay('2026-11-20'), sortOrder: 3 },
       });
+    });
+
+    it('si ya está en Mi día de ese día, no cambia su orden', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't1' });
+      prisma.myDayEntry.findUnique.mockResolvedValue({ day: toDbDay('2026-11-20') });
+      await service.addToMyDay(WS, USER, 't1', '2026-11-20');
+      expect(prisma.myDayEntry.upsert).not.toHaveBeenCalled();
+    });
+
+    it('reordena Mi día solo con tareas que están en él', async () => {
+      prisma.myDayEntry.count.mockResolvedValue(1);
+      await expect(service.reorderMyDay(USER, '2026-11-20', ['t1', 't2'])).rejects.toThrow('Alguna tarea no está en Mi día');
+      prisma.myDayEntry.count.mockResolvedValue(2);
+      await service.reorderMyDay(USER, '2026-11-20', ['t2', 't1']);
+      expect(prisma.myDayEntry.update).toHaveBeenNthCalledWith(1, { where: { userId_taskId: { userId: USER, taskId: 't2' } }, data: { sortOrder: 0 } });
+      expect(prisma.myDayEntry.update).toHaveBeenNthCalledWith(2, { where: { userId_taskId: { userId: USER, taskId: 't1' } }, data: { sortOrder: 1 } });
     });
 
     it('no permite agregar tareas de otro espacio de trabajo', async () => {

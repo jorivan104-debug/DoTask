@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { ListTodo } from 'lucide-react';
 import { useDayContext } from '../hooks/useDayContext';
 import { useListTasks } from '../hooks/useSmartLists';
+import { useReorderListTasks } from '../hooks/useReorder';
 import AddTaskBar from '../components/tasks/AddTaskBar';
 import TaskCollection from '../components/tasks/TaskCollection';
 import ArchivedBanner from '../components/archive/ArchivedBanner';
@@ -11,6 +12,7 @@ export default function ListPage() {
   const { workspaceId, listId } = useParams<{ workspaceId: string; listId: string }>();
   const ctx = useDayContext();
   const listQ = useListTasks(workspaceId, listId, ctx);
+  const reorder = useReorderListTasks(workspaceId, listId, ctx);
 
   if (!workspaceId || !listId) return null;
   const archivedAt = listQ.data?.list.project.archivedAt ?? null;
@@ -43,6 +45,7 @@ export default function ListPage() {
               showList={false}
               readOnly={!!archivedAt}
               emptyText="Aún no hay tareas en esta lista."
+              reorder={{ containerId: `list:${listId}`, onReorder: (ids) => reorder.mutate(ids) }}
             />
           )}
         </>

@@ -36,7 +36,7 @@ export const taskSummarySelect = (userId: string) =>
     archiveReason: true,
     createdAt: true,
     assignee: { select: USER_SELECT },
-    myDayEntries: { where: { userId }, select: { day: true } },
+    myDayEntries: { where: { userId }, select: { day: true, sortOrder: true } },
     steps: { select: { isChecked: true } },
     categories: { select: { category: { select: { id: true, name: true, color: true } } } },
     _count: { select: { linkedResources: true } },
@@ -111,7 +111,7 @@ export const taskDetailInclude = (userId: string) =>
     steps: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
     categories: { select: { category: { select: { id: true, name: true, color: true } } } },
     linkedResources: { orderBy: { createdAt: 'asc' } },
-    myDayEntries: { where: { userId }, select: { day: true } },
+    myDayEntries: { where: { userId }, select: { day: true, sortOrder: true } },
     list: {
       select: { id: true, name: true, project: { select: { id: true, name: true, workspaceId: true, archivedAt: true } } },
     },

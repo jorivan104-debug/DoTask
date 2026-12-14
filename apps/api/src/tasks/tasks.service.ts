@@ -232,6 +232,27 @@ export class TasksService {
     return { id, archived: false };
   }
 
+  /**
+   * Nuevo orden de las tareas de una lista (al arrastrar). Solo se reordenan las ids
+   * dadas, que deben ser tareas visibles de esa lista; las demás conservan su orden.
+   */
+  async reorderTasks(listId: string, workspaceId: string, ids: string[]) {
+    await this.workspaces.assertListInWorkspace(listId, workspaceId);
+    const count = await this.prisma.task.count({ where: { id: { in: ids }, listId, archivedAt: null } });
+    if (count !== ids.length) throw new BadRequestException('Alguna tarea no es de esta lista');
+    await this.prisma.$transaction(ids.map((id, sortOrder) => this.prisma.task.update({ where: { id }, data: { sortOrder } })));
+    return { listId, ids };
+  }
+
+  /** Nuevo orden de los pasos de una tarea. */
+  async reorderSteps(taskId: string, workspaceId: string, ids: string[]) {
+    await this.findInWorkspaceOrFail(taskId, workspaceId);
+    const count = await this.prisma.taskStep.count({ where: { id: { in: ids }, taskId } });
+    if (count !== ids.length) throw new BadRequestException('Algún paso no es de esta tarea');
+    await this.prisma.$transaction(ids.map((id, sortOrder) => this.prisma.taskStep.update({ where: { id }, data: { sortOrder } })));
+    return { taskId, ids };
+  }
+
   // --- Pasos ---
 
   async addStep(taskId: string, workspaceId: string, title: string) {

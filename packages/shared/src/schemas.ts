@@ -222,6 +222,17 @@ export const dayContextSchema = z
 
 export const addToMyDaySchema = z.object({ day: localDay }).strict();
 
+/** Nuevo orden (arrastrando): los ids en el orden en que deben quedar. */
+const orderedIds = z.array(z.string().uuid()).min(1).max(1000);
+export const reorderSchema = z
+  .object({ ids: orderedIds })
+  .strict()
+  .refine((r) => new Set(r.ids).size === r.ids.length, { message: 'Ids repetidos', path: ['ids'] });
+export const reorderMyDaySchema = z
+  .object({ day: localDay, ids: orderedIds })
+  .strict()
+  .refine((r) => new Set(r.ids).size === r.ids.length, { message: 'Ids repetidos', path: ['ids'] });
+
 export const pushSubscriptionSchema = z
   .object({
     endpoint: httpsUrl,
@@ -273,6 +284,8 @@ export type CreateInvitationInput = z.infer<typeof createInvitationSchema>;
 export type SmartListKind = z.infer<typeof smartListKindSchema>;
 export type DayContext = z.infer<typeof dayContextSchema>;
 export type AddToMyDayInput = z.infer<typeof addToMyDaySchema>;
+export type ReorderInput = z.infer<typeof reorderSchema>;
+export type ReorderMyDayInput = z.infer<typeof reorderMyDaySchema>;
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 export type RemovePushSubscriptionInput = z.infer<typeof removePushSubscriptionSchema>;
 export type MarkNotificationsReadInput = z.infer<typeof markNotificationsReadSchema>;

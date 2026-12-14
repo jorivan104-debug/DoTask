@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import {
   addToMyDaySchema,
+  reorderMyDaySchema,
+  type ReorderMyDayInput,
   dayContextSchema,
   smartListKindSchema,
   type AddToMyDayInput,
@@ -88,6 +90,17 @@ export class SmartListsController {
   ) {
     await this.workspaces.assertMembership(wid, user.id);
     return this.service.suggestions(wid, user.id, ctx);
+  }
+
+  /** Nuevo orden de Mi día (arrastrando). Va antes de `my-day/:taskId`. */
+  @Put('my-day/order')
+  async reorderMyDay(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Body(new ZodValidationPipe(reorderMyDaySchema)) body: ReorderMyDayInput,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.reorderMyDay(user.id, body.day, body.ids);
   }
 
   @Put('my-day/:taskId')

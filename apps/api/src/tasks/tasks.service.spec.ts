@@ -12,11 +12,13 @@ describe('TasksService', () => {
     task: {
       findFirst: jest.fn(),
       aggregate: jest.fn(),
+      count: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
     },
     taskStep: {
+      count: jest.fn(),
       findFirst: jest.fn(),
       findMany: jest.fn(),
       aggregate: jest.fn(),
@@ -41,7 +43,9 @@ describe('TasksService', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    prisma.$transaction.mockImplementation((fn: (tx: typeof prisma) => unknown) => fn(prisma));
+    prisma.$transaction.mockImplementation((arg: unknown) =>
+      typeof arg === 'function' ? (arg as (tx: typeof prisma) => unknown)(prisma) : Promise.all(arg as unknown[]),
+    );
     prisma.task.aggregate.mockResolvedValue({ _max: { sortOrder: 4 } });
     prisma.task.update.mockImplementation(({ data }) => Promise.resolve({ id: 't-1', listId: LIST, ...data }));
     prisma.task.create.mockImplementation(({ data }) => Promise.resolve({ id: 'nueva', ...data }));
@@ -310,6 +314,32 @@ describe('TasksService', () => {
       prisma.task.findFirst.mockResolvedValue({ id: 't-1', listId: LIST, status: 'in_progress', recurrence: null });
       await service.update('t-1', WS, { title: 'Otro' });
       expect(prisma.calendarEvent.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ordenar arrastrando', () => {
+    it('guarda el orden de las tareas de la lista', async () => {
+      prisma.task.count.mockResolvedValue(2);
+      await service.reorderTasks(LIST, WS, ['b', 'a']);
+      expect(workspaces.assertListInWorkspace).toHaveBeenCalledWith(LIST, WS);
+      expect(prisma.task.count).toHaveBeenCalledWith({ where: { id: { in: ['b', 'a'] }, listId: LIST, archivedAt: null } });
+      expect(prisma.task.update.mock.calls.map((c) => [c[0].where.id, c[0].data.sortOrder])).toEqual([
+        ['b', 0],
+        ['a', 1],
+      ]);
+    });
+
+    it('rechaza tareas de otra lista', async () => {
+      prisma.task.count.mockResolvedValue(1);
+      await expect(service.reorderTasks(LIST, WS, ['a', 'ajena'])).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.task.update).not.toHaveBeenCalled();
+    });
+
+    it('guarda el orden de los pasos', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't-1', archiveReason: null });
+      prisma.taskStep.count.mockResolvedValue(2);
+      await service.reorderSteps('t-1', WS, ['s2', 's1']);
+      expect(prisma.taskStep.update.mock.calls[0][0]).toEqual({ where: { id: 's2' }, data: { sortOrder: 0 } });
     });
   });
 });
