@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { CalendarPlus, Trash2, X } from 'lucide-react';
 import { blockUsage, EVENT_REMINDER_OPTIONS, formatMinutes, type CalendarDto, type CalendarEventDto } from '../../lib/calendarEvents';
 import { describeRecurrence, REPEAT_PRESETS } from '../../lib/recurrence';
 import { userTimeZone } from '../../lib/day';
@@ -18,6 +18,9 @@ type Props = {
   onSave: (input: EventInput, recurrenceChanged: boolean) => void;
   onDelete?: () => void;
   onOpenTask?: (taskId: string) => void;
+  /** Con Google conectado: copiar (o actualizar la copia de) este evento en Google Calendar. */
+  onCopyToGoogle?: () => void;
+  copyingToGoogle?: boolean;
   onClose: () => void;
 };
 
@@ -27,7 +30,7 @@ const NO_REPEAT = '';
 const CURRENT_RULE = 'current';
 
 /** Ventana rápida para crear o editar un evento, como la de Google Calendar. */
-export default function EventDialog({ calendars, event, draft, busy, onSave, onDelete, onOpenTask, onClose }: Props) {
+export default function EventDialog({ calendars, event, draft, busy, onSave, onDelete, onOpenTask, onCopyToGoogle, copyingToGoogle, onClose }: Props) {
   const personal = calendars.find((c) => c.personal) ?? calendars[0];
   const [title, setTitle] = useState(event?.title ?? '');
   const [calendarId, setCalendarId] = useState(event?.calendarId ?? personal?.id ?? '');
@@ -154,7 +157,19 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
           </select>
         </label>
         {new Date(end) <= new Date(start) && <p className="text-xs text-red-600">El fin debe ser posterior al inicio.</p>}
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex items-center justify-end gap-2 pt-1">
+          {onCopyToGoogle && event && (
+            <button
+              type="button"
+              onClick={onCopyToGoogle}
+              disabled={copyingToGoogle}
+              title="Los cambios que hagas luego en DoTask se envían al volver a pulsar aquí"
+              className="mr-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+            >
+              <CalendarPlus className="h-4 w-4" aria-hidden />
+              {event.externalId ? 'Actualizar en Google' : 'Copiar a Google'}
+            </button>
+          )}
           <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100">
             Cancelar
           </button>

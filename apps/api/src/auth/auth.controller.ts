@@ -87,7 +87,16 @@ export class AuthController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const pending = this.sessions.openJson<PendingLogin>(req.cookies?.[OAUTH_COOKIE]);
+    const pending = this.sessions.openJson<PendingLogin & { calendarFor?: string }>(req.cookies?.[OAUTH_COOKIE]);
+    if (pending?.calendarFor) {
+      // No es un login: es la conexión de Google Calendar, que usa esta misma URL de retorno.
+      const query = new URLSearchParams();
+      for (const key of ['code', 'state', 'error'] as const) {
+        const value = { code, state, error }[key];
+        if (value) query.set(key, value);
+      }
+      return res.redirect(`/v1/google-calendar/finish?${query}`);
+    }
     res.clearCookie(OAUTH_COOKIE, this.cookieOptions());
 
     if (error || !code || !state) {

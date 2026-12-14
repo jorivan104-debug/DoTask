@@ -38,6 +38,7 @@ model User {
   notifications     Notification[]
   calendars         Calendar[]            @relation("CalendarOwner")
   createdEvents     CalendarEvent[]       @relation("CalendarEventCreator")
+  googleCalendar    GoogleCalendarLink?
 
   @@map("users")
 }
@@ -448,4 +449,19 @@ model CalendarEventNotification {
 
   @@unique([eventId, occurrenceStart, minutesBefore])
   @@map("calendar_event_notifications")
+}
+
+/// Conexión de un usuario con su Google Calendar (C5): ver sus eventos y copiar eventos allí.
+model GoogleCalendarLink {
+  userId       String   @id @map("user_id") @db.Uuid
+  googleEmail  String?  @map("google_email")
+  /// Refresh token cifrado (AES-256-GCM con una clave derivada de SESSION_SECRET).
+  refreshToken String   @map("refresh_token")
+  scope        String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("google_calendar_links")
 }

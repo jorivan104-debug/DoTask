@@ -8,6 +8,7 @@ import {
   toCalendarItems,
   type CalendarRangeDto,
 } from '../calendarEvents';
+import { toGoogleItems } from '../calendarEvents';
 
 const data: CalendarRangeDto = {
   calendars: [
@@ -94,5 +95,16 @@ describe('eventos que se repiten', () => {
   it('si cambia la regla no se ofrece «Este evento»', () => {
     expect(scopeOptionsFor(false).map((o) => o.value)).toEqual(['this', 'following', 'all']);
     expect(scopeOptionsFor(true).map((o) => o.value)).toEqual(['following', 'all']);
+  });
+});
+
+describe('toGoogleItems', () => {
+  const g = { id: 'g1', title: 'Dentista', location: null, startAt: '2026-12-14T10:00:00-05:00', endAt: '2026-12-14T11:00:00-05:00', allDay: false, busy: true, htmlLink: 'https://g/1' };
+  it('eventos de Google en solo lectura, con su enlace', () => {
+    const [item] = toGoogleItems([g]);
+    expect(item).toMatchObject({ id: 'google-g1', editable: false, extendedProps: { kind: 'google', htmlLink: 'https://g/1' } });
+  });
+  it('omite las copias de eventos de DoTask', () => {
+    expect(toGoogleItems([g], new Set(['g1']))).toEqual([]);
   });
 });
