@@ -105,6 +105,15 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `DELETE …/tasks/:id` (a la Papelera), `POST …/projects/:pid/lists/:id/archive|restore`, `DELETE …/projects/:pid/lists/:id`, `POST …/projects/:id/archive|restore`, `DELETE …/projects/:id` (solo el dueño), `GET …/archive`, `GET|DELETE …/trash`, `POST …/trash/:tipo/:id/restore`, `DELETE …/trash/:tipo/:id` (`tipo`: `tasks` | `lists` | `projects`).
 - Conector MCP: `archive_task`, `restore_task`, `archive_list`, `restore_list`, `delete_task` y `delete_project` (a la Papelera, con vista previa y `confirm`), `list_trash` y `restore_from_trash`.
 
+## Fechas en lenguaje natural
+
+«Agregar una tarea» entiende fechas en español y muestra lo que reconoció antes de guardar («Vence mañana · aviso 17:00 · se repite: cada semana: lun»). La ✕ de la etiqueta lo ignora.
+
+- Fechas: «hoy», «mañana», «pasado mañana», días de la semana («el viernes», «el próximo lunes»), «3 de enero», «15/1», «en 3 días», «dentro de 2 semanas».
+- Horas (quedan como aviso): «5pm», «17:00», «a las 9», «a las 5 de la tarde». Una hora sin fecha es para hoy o, si ya pasó, para mañana.
+- Repeticiones, con el mismo formato que las tareas: «cada día», «cada lunes», «todos los martes y jueves», «de lunes a viernes», «cada 2 semanas», «cada mes el 5», «cada año».
+- `src/lib/naturalDate.ts` usa reglas propias y chrono-node (es). Se carga en su propio archivo, aparte del resto. Sus pruebas son una tabla de frases.
+
 ## Calendario
 
 Calendario estilo Google en `/workspaces/:id/calendario` (ítem «Calendario» de la barra lateral), con FullCalendar (plugins MIT, cargado solo al abrirlo):

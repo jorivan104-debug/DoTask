@@ -48,7 +48,7 @@ export function describeRecurrence(r: Recurrence): string {
   const preset = REPEAT_PRESETS.find(
     (p) => p.value.pattern.type === type && interval === 1 && !days.length && !p.value.pattern.daysOfWeek,
   );
-  let text = preset ? preset.label : `Cada ${interval} ${UNIT[type][interval === 1 ? 0 : 1]}`;
+  let text = preset ? preset.label : interval === 1 ? `Cada ${UNIT[type][0]}` : `Cada ${interval} ${UNIT[type][1]}`;
   if (days.length) text += `: ${WEEKDAYS.filter((w) => days.includes(w.key)).map((w) => DAY_NAMES[w.key]).join(', ')}`;
   if (r.range?.type === 'endDate' && r.range.endDate) text += ` · hasta ${r.range.endDate}`;
   if (r.range?.type === 'numbered' && r.range.numberOfOccurrences) text += ` · ${r.range.numberOfOccurrences} veces`;

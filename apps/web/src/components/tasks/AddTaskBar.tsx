@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarClock, Plus, X } from 'lucide-react';
 import { type NewTaskInput, useCreateTaskInList, useNavigation, useToggleMyDay } from '../../hooks/useSmartLists';
 import type { DayContext } from '../../lib/day';
 import { readStored, writeStored } from '../../lib/storage';
@@ -17,9 +17,26 @@ type Props = {
 
 const LAST_LIST_KEY = 'dotask.addTask.lastList';
 
-/** Campo "Agregar una tarea" al estilo To Do. */
+type NaturalDate = typeof import('../../lib/naturalDate');
+
+/**
+ * Campo "Agregar una tarea" al estilo To Do. Entiende fechas en español («mañana 5pm»,
+ * «el viernes», «cada lunes») y muestra lo reconocido antes de guardar; se puede ignorar.
+ */
 export default function AddTaskBar({ workspaceId, ctx, listId, defaults, addToMyDay = false }: Props) {
   const [title, setTitle] = useState('');
+  /** Texto para el que el usuario quitó la fecha reconocida. */
+  const [ignored, setIgnored] = useState<string | null>(null);
+  // El intérprete de fechas (chrono-node) va en su propio archivo y se carga aparte.
+  const [natural, setNatural] = useState<NaturalDate | null>(null);
+  useEffect(() => {
+    void import('../../lib/naturalDate').then((mod) => setNatural(mod));
+  }, []);
+  const parsed = useMemo(
+    () => (natural && title.trim() && ignored !== title ? natural.parseQuickAdd(title) : null),
+    [natural, title, ignored],
+  );
+  const preview = parsed && natural ? natural.describeQuickAdd(parsed) : null;
   const navQ = useNavigation(listId ? undefined : workspaceId);
   const createTask = useCreateTaskInList(workspaceId);
   const toggleMyDay = useToggleMyDay(workspaceId, ctx);
@@ -36,12 +53,14 @@ export default function AddTaskBar({ workspaceId, ctx, listId, defaults, addToMy
     e.preventDefault();
     const value = title.trim();
     if (!value || !chosen) return;
+    const fields = parsed && preview && natural ? { ...natural.quickAddFields(parsed), title: parsed.title } : { title: value };
     const created = await createTask.mutateAsync({
       listId: chosen,
-      task: { ...defaults, title: value, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      task: { ...defaults, ...fields, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
     });
     if (addToMyDay) await toggleMyDay.mutateAsync({ taskId: created.id, add: true });
     setTitle('');
+    setIgnored(null);
   };
 
   const busy = createTask.isPending || toggleMyDay.isPending;
@@ -68,6 +87,24 @@ export default function AddTaskBar({ workspaceId, ctx, listId, defaults, addToMy
           </button>
         )}
       </div>
+      {preview && (
+        <div className="flex items-center gap-2 border-t border-gray-100 px-3 py-1.5 text-xs" aria-live="polite">
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-blue-800">
+            <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{preview}</span>
+            <button
+              type="button"
+              onClick={() => setIgnored(title)}
+              aria-label="No es una fecha"
+              title="No es una fecha"
+              className="-mr-1 rounded-full p-0.5 hover:bg-blue-100"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+          <span className="truncate text-gray-500">«{parsed!.title}»</span>
+        </div>
+      )}
       {!listId && options.length > 1 && (
         <div className="flex items-center gap-2 border-t border-gray-100 px-3 py-1.5 text-xs text-gray-500">
           <label htmlFor="add-task-list">En la lista</label>
