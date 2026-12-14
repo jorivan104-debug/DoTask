@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlarmClock, Bell, BellRing, CalendarX, CheckCheck, Sun } from 'lucide-react';
+import { AlarmClock, Bell, BellRing, CalendarClock, CalendarX, CheckCheck, Sun } from 'lucide-react';
 import { type AppNotification, useMarkNotificationsRead, useNotificationInbox } from '../../hooks/useNotifications';
 import { formatShortDate } from '../../lib/day';
 
-const ICONS = { reminder: AlarmClock, overdue: CalendarX, digest: Sun, test: BellRing } as const;
+const ICONS = { reminder: AlarmClock, overdue: CalendarX, digest: Sun, event: CalendarClock, test: BellRing } as const;
 
 /** Campana del encabezado con las alertas de DoTask. */
 export default function NotificationBell() {

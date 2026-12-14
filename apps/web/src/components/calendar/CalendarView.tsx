@@ -12,7 +12,7 @@ import type {
   EventContentArg,
   EventDropArg,
 } from '@fullcalendar/core';
-import { Check } from 'lucide-react';
+import { Check, Repeat } from 'lucide-react';
 import type { CalendarItem } from '../../lib/calendarEvents';
 
 type Props = {
@@ -32,10 +32,11 @@ const CalendarView = forwardRef<FullCalendar, Props>(function CalendarView(
   ref,
 ) {
   const renderContent = (arg: EventContentArg) => {
-    const { kind, taskId, completed } = arg.event.extendedProps as CalendarItem['extendedProps'];
+    const { kind, taskId, completed, recurring } = arg.event.extendedProps as CalendarItem['extendedProps'];
     if (kind === 'event') {
       return (
         <div className="min-w-0 overflow-hidden px-1 leading-tight">
+          {recurring && <Repeat className="mr-0.5 inline h-3 w-3 align-[-2px]" aria-label="Se repite" />}
           <span className="font-semibold">{arg.event.title}</span>
           {arg.timeText && <span className="ml-1 opacity-80">{arg.timeText}</span>}
         </div>

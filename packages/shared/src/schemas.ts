@@ -310,11 +310,23 @@ export const createCalendarEventSchema = z
   .strict()
   .refine(endAfterStart, { message: 'El fin debe ser posterior al inicio', path: ['endAt'] });
 
+/** Al cambiar o borrar un evento que se repite: solo este, este y los siguientes, o todos. */
+export const eventScopeSchema = z.enum(['this', 'following', 'all']);
+
+const needsOccurrence = (e: { scope?: string; occurrenceStart?: string }) =>
+  !e.scope || e.scope === 'all' || !!e.occurrenceStart;
+
 export const updateCalendarEventSchema = z
-  .object(eventFields)
+  .object({ ...eventFields, scope: eventScopeSchema.optional(), occurrenceStart: isoDate.optional() })
   .partial()
   .strict()
-  .refine(endAfterStart, { message: 'El fin debe ser posterior al inicio', path: ['endAt'] });
+  .refine(endAfterStart, { message: 'El fin debe ser posterior al inicio', path: ['endAt'] })
+  .refine(needsOccurrence, { message: 'Falta occurrenceStart', path: ['occurrenceStart'] });
+
+export const deleteCalendarEventSchema = z
+  .object({ scope: eventScopeSchema.optional(), occurrenceStart: isoDate.optional() })
+  .strict()
+  .refine(needsOccurrence, { message: 'Falta occurrenceStart', path: ['occurrenceStart'] });
 
 /** Reservar un bloque de tiempo para una tarea. */
 export const scheduleTaskSchema = z
@@ -334,5 +346,7 @@ export const calendarRangeSchema = z
 export type CreateCalendarInput = z.infer<typeof createCalendarSchema>;
 export type CreateCalendarEventInput = z.infer<typeof createCalendarEventSchema>;
 export type UpdateCalendarEventInput = z.infer<typeof updateCalendarEventSchema>;
+export type DeleteCalendarEventInput = z.infer<typeof deleteCalendarEventSchema>;
+export type EventScope = z.infer<typeof eventScopeSchema>;
 export type ScheduleTaskInput = z.infer<typeof scheduleTaskSchema>;
 export type CalendarRange = z.infer<typeof calendarRangeSchema>;

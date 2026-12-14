@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService, type PushPayload } from './push.service';
 
-export type NotificationKind = 'reminder' | 'overdue' | 'digest' | 'test';
+export type NotificationKind = 'reminder' | 'overdue' | 'digest' | 'event' | 'test';
 
 export interface NotifyInput extends PushPayload {
   kind: NotificationKind;

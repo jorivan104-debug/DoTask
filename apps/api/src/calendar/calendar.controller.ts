@@ -3,11 +3,13 @@ import {
   calendarRangeSchema,
   createCalendarEventSchema,
   createCalendarSchema,
+  deleteCalendarEventSchema,
   scheduleTaskSchema,
   updateCalendarEventSchema,
   type CalendarRange,
   type CreateCalendarEventInput,
   type CreateCalendarInput,
+  type DeleteCalendarEventInput,
   type ScheduleTaskInput,
   type UpdateCalendarEventInput,
 } from '@dotask/shared';
@@ -78,10 +80,11 @@ export class CalendarController {
   async removeEvent(
     @Param('wid', ParseUUIDPipe) wid: string,
     @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(deleteCalendarEventSchema)) options: DeleteCalendarEventInput,
     @CurrentUser() user: AuthUser,
   ) {
     await this.workspaces.assertMembership(wid, user.id);
-    await this.service.removeEvent(wid, user.id, id);
+    await this.service.removeEvent(wid, user.id, id, options);
   }
 
   /** Reservar tiempo para una tarea (bloque de tarea). */

@@ -4,7 +4,7 @@ import { apiFetch } from '../lib/api';
 
 export interface AppNotification {
   id: string;
-  kind: 'reminder' | 'overdue' | 'digest' | 'test';
+  kind: 'reminder' | 'overdue' | 'digest' | 'event' | 'test';
   title: string;
   body: string;
   url: string;

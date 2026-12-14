@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Trash2, X } from 'lucide-react';
-import { blockUsage, formatMinutes, type CalendarDto, type CalendarEventDto } from '../../lib/calendarEvents';
+import { blockUsage, EVENT_REMINDER_OPTIONS, formatMinutes, type CalendarDto, type CalendarEventDto } from '../../lib/calendarEvents';
+import { describeRecurrence, REPEAT_PRESETS } from '../../lib/recurrence';
+import { userTimeZone } from '../../lib/day';
 import type { EventInput } from '../../hooks/useCalendar';
+import type { Recurrence } from '../../hooks/useSmartLists';
 
 export type EventDraft = { start: Date; end: Date; allDay: boolean };
 
@@ -11,7 +14,8 @@ type Props = {
   event?: CalendarEventDto;
   draft?: EventDraft;
   busy: boolean;
-  onSave: (input: EventInput) => void;
+  /** `recurrenceChanged`: si se tocó la regla de repetición (para preguntar a qué repeticiones afecta). */
+  onSave: (input: EventInput, recurrenceChanged: boolean) => void;
   onDelete?: () => void;
   onOpenTask?: (taskId: string) => void;
   onClose: () => void;
@@ -19,13 +23,8 @@ type Props = {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const REMINDER_OPTIONS = [
-  { value: '', label: 'Sin aviso' },
-  { value: '10', label: '10 minutos antes' },
-  { value: '30', label: '30 minutos antes' },
-  { value: '60', label: '1 hora antes' },
-  { value: '1440', label: '1 día antes' },
-];
+const NO_REPEAT = '';
+const CURRENT_RULE = 'current';
 
 /** Ventana rápida para crear o editar un evento, como la de Google Calendar. */
 export default function EventDialog({ calendars, event, draft, busy, onSave, onDelete, onOpenTask, onClose }: Props) {
@@ -38,6 +37,8 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
   const [location, setLocation] = useState(event?.location ?? '');
   const [description, setDescription] = useState(event?.description ?? '');
   const [reminder, setReminder] = useState(String(event?.reminders?.[0] ?? (event ? '' : '10')));
+  const initialRepeat = event?.recurrence ? CURRENT_RULE : NO_REPEAT;
+  const [repeat, setRepeat] = useState(initialRepeat);
   const invalid = !title.trim() || new Date(end) <= new Date(start);
   const isBlock = !!event?.taskId;
   const usage = event && isBlock && event.originalEndAt ? blockUsage(event) : null;
@@ -45,6 +46,9 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (invalid) return;
+    const recurrenceChanged = repeat !== initialRepeat;
+    const recurrence: Recurrence | null =
+      repeat === CURRENT_RULE ? (event?.recurrence ?? null) : repeat === NO_REPEAT ? null : REPEAT_PRESETS[Number(repeat)]!.value;
     onSave({
       calendarId,
       title: title.trim(),
@@ -54,7 +58,8 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
       location: location.trim() || null,
       description: description.trim() || null,
       reminders: reminder ? [Number(reminder)] : [],
-    });
+      ...(isBlock ? {} : { recurrence, ...(recurrence ? { timezone: event?.timezone ?? userTimeZone() } : {}) }),
+    }, recurrenceChanged);
   };
 
   return (
@@ -124,10 +129,24 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Descripción" aria-label="Descripción" rows={2} className="w-full resize-y rounded-md border border-gray-300 px-2 py-1.5 text-sm" />
           </>
         )}
+        {!isBlock && (
+          <label className="block space-y-1 text-sm">
+            <span className="text-gray-500">Repetir</span>
+            <select value={repeat} onChange={(e) => setRepeat(e.target.value)} className="w-full rounded-md border border-gray-300 px-2 py-1.5">
+              <option value={NO_REPEAT}>No se repite</option>
+              {event?.recurrence && <option value={CURRENT_RULE}>{describeRecurrence(event.recurrence)}</option>}
+              {REPEAT_PRESETS.map((p, i) => (
+                <option key={p.label} value={String(i)}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="block space-y-1 text-sm">
           <span className="text-gray-500">Aviso</span>
           <select value={reminder} onChange={(e) => setReminder(e.target.value)} className="w-full rounded-md border border-gray-300 px-2 py-1.5">
-            {REMINDER_OPTIONS.map((o) => (
+            {EVENT_REMINDER_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>

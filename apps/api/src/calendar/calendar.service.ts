@@ -4,11 +4,14 @@ import type {
   CalendarRange,
   CreateCalendarEventInput,
   CreateCalendarInput,
+  DeleteCalendarEventInput,
+  Recurrence,
   ScheduleTaskInput,
   UpdateCalendarEventInput,
 } from '@dotask/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { activeTasksIn } from '../tasks/task-view';
+import { countBefore, dayBefore, expandOccurrences, isOccurrence } from './occurrences';
 
 export type EventSource = 'user' | 'claude';
 
@@ -33,6 +36,35 @@ const EVENT_SELECT = {
   source: true,
   task: { select: { id: true, title: true, status: true, completedAt: true, list: { select: { id: true, name: true } } } },
 } satisfies Prisma.CalendarEventSelect;
+
+const EXCEPTION_SELECT = {
+  originalStart: true,
+  cancelled: true,
+  startAt: true,
+  endAt: true,
+  title: true,
+} satisfies Prisma.CalendarEventExceptionSelect;
+
+/** Lo que hace falta del evento actual para cambiarlo o partir su serie. */
+const CURRENT_SELECT = {
+  id: true,
+  calendarId: true,
+  title: true,
+  description: true,
+  location: true,
+  startAt: true,
+  endAt: true,
+  allDay: true,
+  timezone: true,
+  recurrence: true,
+  color: true,
+  busy: true,
+  reminders: true,
+  taskId: true,
+  exceptions: { select: EXCEPTION_SELECT },
+} satisfies Prisma.CalendarEventSelect;
+
+type CurrentEvent = Prisma.CalendarEventGetPayload<{ select: typeof CURRENT_SELECT }>;
 
 /** Bloque de tarea por defecto al reservar tiempo sin indicar fin. */
 export const DEFAULT_BLOCK_MINUTES = 60;
@@ -78,16 +110,19 @@ export class CalendarService {
     const calendars = await this.calendarsFor(workspaceId, userId);
     const from = new Date(range.from);
     const to = new Date(range.to);
-    const [events, tasks] = await Promise.all([
+    const [rows, tasks] = await Promise.all([
       this.prisma.calendarEvent.findMany({
         where: {
           calendarId: { in: calendars.map((c) => c.id) },
           startAt: { lt: to },
-          endAt: { gt: from },
-          // Bloques de tareas archivadas o de proyectos archivados: no se muestran.
-          OR: [{ taskId: null }, { task: activeTasksIn(workspaceId) }],
+          AND: [
+            // Los que se repiten pueden tener repeticiones en el rango aunque el primero sea viejo.
+            { OR: [{ endAt: { gt: from } }, { recurrence: { not: Prisma.DbNull } }] },
+            // Bloques de tareas archivadas o de proyectos archivados: no se muestran.
+            { OR: [{ taskId: null }, { task: activeTasksIn(workspaceId) }] },
+          ],
         },
-        select: EVENT_SELECT,
+        select: { ...EVENT_SELECT, exceptions: { select: EXCEPTION_SELECT } },
         orderBy: { startAt: 'asc' },
         take: 2000,
       }),
@@ -98,6 +133,23 @@ export class CalendarService {
         take: 1000,
       }),
     ]);
+    const events = rows
+      .flatMap(({ exceptions, ...event }) => {
+        if (!event.recurrence) return [{ ...event, occurrenceStart: null as Date | null, recurring: false }];
+        return expandOccurrences(
+          { ...event, recurrence: event.recurrence as Recurrence, exceptions },
+          from,
+          to,
+        ).map((o) => ({
+          ...event,
+          occurrenceStart: o.originalStart as Date | null,
+          title: o.title ?? event.title,
+          startAt: o.startAt,
+          endAt: o.endAt,
+          recurring: true,
+        }));
+      })
+      .sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
     return { calendars, events, tasks };
   }
 
@@ -109,24 +161,153 @@ export class CalendarService {
     });
   }
 
+  /**
+   * Cambia un evento. Si se repite, `scope` dice a qué repeticiones afecta, como en Google:
+   * `this` (solo la de `occurrenceStart`), `following` (esa y las siguientes: parte la serie)
+   * o `all` (toda la serie; si se movió una repetición, la serie entera se corre igual).
+   */
   async updateEvent(workspaceId: string, userId: string, id: string, patch: UpdateCalendarEventInput, source: EventSource = 'user') {
+    const { scope = 'all', occurrenceStart, ...fields } = patch;
     const current = await this.writableEventOrFail(id, workspaceId, userId);
-    if (patch.calendarId && patch.calendarId !== current.calendarId) {
-      await this.writableCalendarOrFail(patch.calendarId, workspaceId, userId);
+    if (fields.calendarId && fields.calendarId !== current.calendarId) {
+      await this.writableCalendarOrFail(fields.calendarId, workspaceId, userId);
     }
-    const startAt = patch.startAt ? new Date(patch.startAt) : current.startAt;
-    const endAt = patch.endAt ? new Date(patch.endAt) : current.endAt;
+    const occurrence = occurrenceStart ? new Date(occurrenceStart) : null;
+    if (!current.recurrence || scope === 'all' || !occurrence) return this.updateSeries(current, fields, occurrence, source);
+    if (!isOccurrence(this.series(current), occurrence)) throw new BadRequestException('Esa repetición no existe');
+
+    if (scope === 'this') {
+      const existing = current.exceptions.find((e) => e.originalStart.getTime() === occurrence.getTime());
+      const prevStart = existing?.startAt ?? occurrence;
+      const prevEnd = existing?.endAt ?? new Date(occurrence.getTime() + this.duration(current));
+      const startAt = fields.startAt ? new Date(fields.startAt) : prevStart;
+      const endAt = fields.endAt ? new Date(fields.endAt) : new Date(startAt.getTime() + (prevEnd.getTime() - prevStart.getTime()));
+      if (endAt <= startAt) throw new BadRequestException('El fin debe ser posterior al inicio');
+      const data = { cancelled: false, startAt, endAt, title: fields.title ?? existing?.title ?? null };
+      await this.prisma.calendarEventException.upsert({
+        where: { eventId_originalStart: { eventId: id, originalStart: occurrence } },
+        create: { eventId: id, originalStart: occurrence, ...data },
+        update: data,
+      });
+      return this.eventById(id);
+    }
+
+    // following
+    if (occurrence.getTime() <= current.startAt.getTime()) return this.updateSeries(current, fields, occurrence, source);
+    const startAt = fields.startAt ? new Date(fields.startAt) : occurrence;
+    const endAt = fields.endAt ? new Date(fields.endAt) : new Date(startAt.getTime() + this.duration(current));
     if (endAt <= startAt) throw new BadRequestException('El fin debe ser posterior al inicio');
-    return this.prisma.calendarEvent.update({
-      where: { id },
-      data: { ...this.toData(patch), ...(patch.calendarId ? { calendarId: patch.calendarId } : {}), source },
-      select: EVENT_SELECT,
+    return this.prisma.$transaction(async (tx) => {
+      const rest = await this.truncateSeries(tx, current, occurrence);
+      const { calendarId, title, description, location, allDay, timezone, color, busy, reminders, taskId } = current;
+      const base = { calendarId, title };
+      return tx.calendarEvent.create({
+        data: {
+          ...base,
+          description,
+          location,
+          allDay,
+          timezone,
+          color,
+          busy,
+          reminders,
+          taskId,
+          ...this.toData(fields),
+          startAt,
+          endAt,
+          recurrence: fields.recurrence !== undefined ? (fields.recurrence ?? Prisma.DbNull) : (rest as Prisma.InputJsonValue),
+          ...(fields.calendarId ? { calendarId: fields.calendarId } : {}),
+          createdById: userId,
+          source,
+        },
+        select: EVENT_SELECT,
+      });
     });
   }
 
-  async removeEvent(workspaceId: string, userId: string, id: string) {
-    await this.writableEventOrFail(id, workspaceId, userId);
-    await this.prisma.calendarEvent.delete({ where: { id } });
+  /** Borra un evento; si se repite, solo esta repetición, esta y las siguientes, o toda la serie. */
+  async removeEvent(workspaceId: string, userId: string, id: string, options: DeleteCalendarEventInput = {}) {
+    const current = await this.writableEventOrFail(id, workspaceId, userId);
+    const occurrence = options.occurrenceStart ? new Date(options.occurrenceStart) : null;
+    const scope = options.scope ?? 'all';
+    if (!current.recurrence || scope === 'all' || !occurrence || (scope === 'following' && occurrence <= current.startAt)) {
+      await this.prisma.calendarEvent.delete({ where: { id } });
+      return;
+    }
+    if (!isOccurrence(this.series(current), occurrence)) throw new BadRequestException('Esa repetición no existe');
+    if (scope === 'this') {
+      const data = { cancelled: true, startAt: null, endAt: null, title: null };
+      await this.prisma.calendarEventException.upsert({
+        where: { eventId_originalStart: { eventId: id, originalStart: occurrence } },
+        create: { eventId: id, originalStart: occurrence, ...data },
+        update: data,
+      });
+      return;
+    }
+    await this.prisma.$transaction((tx) => this.truncateSeries(tx, current, occurrence));
+  }
+
+  private async updateSeries(current: CurrentEvent, fields: Omit<UpdateCalendarEventInput, 'scope' | 'occurrenceStart'>, occurrence: Date | null, source: EventSource) {
+    let startAt = fields.startAt ? new Date(fields.startAt) : current.startAt;
+    let endAt = fields.endAt ? new Date(fields.endAt) : current.endAt;
+    // Se movió una repetición de la serie: toda la serie se corre lo mismo.
+    if (current.recurrence && occurrence && fields.startAt) {
+      const newStart = new Date(fields.startAt);
+      const span = (fields.endAt ? new Date(fields.endAt).getTime() : newStart.getTime() + this.duration(current)) - newStart.getTime();
+      startAt = new Date(current.startAt.getTime() + newStart.getTime() - occurrence.getTime());
+      endAt = new Date(startAt.getTime() + span);
+    }
+    if (endAt <= startAt) throw new BadRequestException('El fin debe ser posterior al inicio');
+    // Si cambia la hora o la regla, las excepciones ya no apuntan a repeticiones reales.
+    const resetExceptions =
+      current.recurrence && (startAt.getTime() !== current.startAt.getTime() || fields.recurrence !== undefined);
+    const data = {
+      ...this.toData(fields),
+      startAt,
+      endAt,
+      ...(fields.calendarId ? { calendarId: fields.calendarId } : {}),
+      source,
+    };
+    if (!resetExceptions) {
+      return this.prisma.calendarEvent.update({ where: { id: current.id }, data, select: EVENT_SELECT });
+    }
+    const [, updated] = await this.prisma.$transaction([
+      this.prisma.calendarEventException.deleteMany({ where: { eventId: current.id } }),
+      this.prisma.calendarEvent.update({ where: { id: current.id }, data, select: EVENT_SELECT }),
+    ]);
+    return updated;
+  }
+
+  /**
+   * Corta la serie justo antes de `occurrence` y devuelve la regla para lo que queda
+   * (con el número de repeticiones restantes, si la serie era numerada).
+   */
+  private async truncateSeries(tx: Prisma.TransactionClient, current: CurrentEvent, occurrence: Date): Promise<Recurrence> {
+    const recurrence = current.recurrence as Recurrence;
+    let before: Recurrence;
+    let rest: Recurrence = recurrence;
+    if (recurrence.range.type === 'numbered') {
+      const done = countBefore(this.series(current), occurrence);
+      before = { ...recurrence, range: { type: 'numbered', numberOfOccurrences: done } };
+      rest = { ...recurrence, range: { type: 'numbered', numberOfOccurrences: Math.max(1, (recurrence.range.numberOfOccurrences ?? 1) - done) } };
+    } else {
+      before = { ...recurrence, range: { type: 'endDate', endDate: dayBefore(occurrence, current.timezone) } };
+    }
+    await tx.calendarEventException.deleteMany({ where: { eventId: current.id, originalStart: { gte: occurrence } } });
+    await tx.calendarEvent.update({ where: { id: current.id }, data: { recurrence: before as Prisma.InputJsonValue } });
+    return rest;
+  }
+
+  private series(current: CurrentEvent) {
+    return { startAt: current.startAt, recurrence: current.recurrence as Recurrence | null, timezone: current.timezone };
+  }
+
+  private duration(current: CurrentEvent) {
+    return current.endAt.getTime() - current.startAt.getTime();
+  }
+
+  private eventById(id: string) {
+    return this.prisma.calendarEvent.findUniqueOrThrow({ where: { id }, select: EVENT_SELECT });
   }
 
   /** Reserva tiempo para una tarea: un evento ligado a ella, por defecto en el calendario personal. */
@@ -176,10 +357,10 @@ export class CalendarService {
     return calendar;
   }
 
-  private async writableEventOrFail(id: string, workspaceId: string, userId: string) {
+  private async writableEventOrFail(id: string, workspaceId: string, userId: string): Promise<CurrentEvent> {
     const event = await this.prisma.calendarEvent.findFirst({
       where: { id, calendar: { workspaceId, OR: [{ ownerUserId: null }, { ownerUserId: userId }] } },
-      select: { id: true, calendarId: true, startAt: true, endAt: true },
+      select: CURRENT_SELECT,
     });
     if (!event) throw new NotFoundException('Event not found');
     return event;

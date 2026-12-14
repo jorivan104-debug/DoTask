@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
-import type { CalendarEventDto, CalendarRangeDto } from '../lib/calendarEvents';
+import type { CalendarEventDto, CalendarRangeDto, EventScope } from '../lib/calendarEvents';
+import type { Recurrence } from './useSmartLists';
 import { useInvalidateWorkspace } from './useSmartLists';
 
 const ws = (workspaceId: string | undefined) => `/v1/workspaces/${workspaceId}`;
@@ -25,7 +26,18 @@ export interface EventInput {
   description?: string | null;
   location?: string | null;
   reminders?: number[];
+  recurrence?: Recurrence | null;
+  timezone?: string | null;
 }
+
+/** Para un evento que se repite: a qué repeticiones afecta el cambio. */
+export interface OccurrenceTarget {
+  scope?: EventScope;
+  occurrenceStart?: string | null;
+}
+
+const targetFields = ({ scope, occurrenceStart }: OccurrenceTarget): Record<string, string> =>
+  scope && occurrenceStart ? { scope, occurrenceStart } : {};
 
 /** Crear, mover/estirar, editar y borrar eventos; reservar tiempo para una tarea. */
 export function useCalendarActions(workspaceId: string | undefined) {
@@ -38,12 +50,18 @@ export function useCalendarActions(workspaceId: string | undefined) {
       ...opts,
     }),
     update: useMutation({
-      mutationFn: ({ id, patch }: { id: string; patch: Partial<EventInput> }) =>
-        apiFetch<CalendarEventDto>(`${ws(workspaceId)}/events/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+      mutationFn: ({ id, patch, target = {} }: { id: string; patch: Partial<EventInput>; target?: OccurrenceTarget }) =>
+        apiFetch<CalendarEventDto>(`${ws(workspaceId)}/events/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ ...patch, ...targetFields(target) }),
+        }),
       ...opts,
     }),
     remove: useMutation({
-      mutationFn: (id: string) => apiFetch(`${ws(workspaceId)}/events/${id}`, { method: 'DELETE' }),
+      mutationFn: ({ id, target = {} }: { id: string; target?: OccurrenceTarget }) => {
+        const query = new URLSearchParams(targetFields(target)).toString();
+        return apiFetch(`${ws(workspaceId)}/events/${id}${query ? `?${query}` : ''}`, { method: 'DELETE' });
+      },
       ...opts,
     }),
     schedule: useMutation({
