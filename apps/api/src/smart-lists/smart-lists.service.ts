@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { DayContext, SmartListKind } from '@dotask/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { activeTasksIn, taskSummarySelect, toDbDay, toTaskSummary, type TaskSummaryDto } from '../tasks/task-view';
+import { activeTasksIn, LIVE_LIST, taskSummarySelect, toDbDay, toTaskSummary, type TaskSummaryDto } from '../tasks/task-view';
 
 export { toDbDay } from '../tasks/task-view';
 
@@ -67,7 +67,7 @@ export class SmartListsService {
   /** Todas las tareas de una lista (pendientes y completadas) en el orden de la lista. */
   async listTasks(workspaceId: string, listId: string, userId: string, ctx: DayContext) {
     const list = await this.prisma.taskList.findFirst({
-      where: { id: listId, project: { workspaceId } },
+      where: { id: listId, ...LIVE_LIST, project: { workspaceId } },
       select: { id: true, name: true, project: { select: { id: true, name: true, archivedAt: true } } },
     });
     if (!list) throw new NotFoundException('TaskList not found');
@@ -175,6 +175,7 @@ export class SmartListsService {
         id: true,
         name: true,
         taskLists: {
+          where: LIVE_LIST,
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           select: {
             id: true,
@@ -196,9 +197,9 @@ export class SmartListsService {
    * y tareas archivadas o canceladas una a una, lo más reciente primero.
    */
   async archive(workspaceId: string, userId: string, ctx: DayContext) {
-    const [projects, tasks] = await Promise.all([
+    const [projects, lists, tasks] = await Promise.all([
       this.prisma.project.findMany({
-        where: { workspaceId, archivedAt: { not: null } },
+        where: { workspaceId, archivedAt: { not: null }, deletedAt: null },
         orderBy: { archivedAt: 'desc' },
         select: {
           id: true,
@@ -206,14 +207,34 @@ export class SmartListsService {
           description: true,
           archivedAt: true,
           // Tareas del proyecto, sin las que ya se habían archivado una a una.
-          taskLists: { select: { _count: { select: { tasks: { where: { OR: [{ archivedAt: null }, { archiveReason: 'project' }] } } } } } },
-          _count: { select: { taskLists: true } },
+          taskLists: {
+            where: { deletedAt: null },
+            select: { _count: { select: { tasks: { where: { OR: [{ archivedAt: null }, { archiveReason: { in: ['project', 'list'] } }] } } } } },
+          },
+          _count: { select: { taskLists: { where: { deletedAt: null } } } },
+        },
+        take: 200,
+      }),
+      // Listas archivadas de proyectos activos (las de un proyecto archivado van con él).
+      this.prisma.taskList.findMany({
+        where: { archivedAt: { not: null }, deletedAt: null, project: { workspaceId, archivedAt: null } },
+        orderBy: { archivedAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          archivedAt: true,
+          project: { select: { id: true, name: true } },
+          _count: { select: { tasks: { where: { archiveReason: 'list' } } } },
         },
         take: 200,
       }),
       this.prisma.task.findMany({
-        // Las archivadas junto con su proyecto se ven dentro del proyecto, no aquí.
-          where: { archivedAt: { not: null }, archiveReason: { in: ['archived', 'cancelled'] }, list: { project: { workspaceId, archivedAt: null } } },
+        // Las archivadas junto con su proyecto o lista se ven con ellos, no aquí.
+        where: {
+          archivedAt: { not: null },
+          archiveReason: { in: ['archived', 'cancelled'] },
+          list: { ...LIVE_LIST, project: { workspaceId, archivedAt: null } },
+        },
         orderBy: { archivedAt: 'desc' },
         select: taskSummarySelect(userId),
         take: 500,
@@ -228,6 +249,7 @@ export class SmartListsService {
         listCount: p._count.taskLists,
         taskCount: p.taskLists.reduce((sum, l) => sum + l._count.tasks, 0),
       })),
+      lists: lists.map((l) => ({ id: l.id, name: l.name, archivedAt: l.archivedAt, project: l.project, taskCount: l._count.tasks })),
       tasks: tasks.map((t) => toTaskSummary(t, ctx.day)),
     };
   }

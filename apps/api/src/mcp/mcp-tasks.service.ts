@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { toDbDay } from '../tasks/task-view';
+import { LIVE_LIST, toDbDay } from '../tasks/task-view';
 
 /**
  * Consultas de solo lectura para las herramientas MCP. Todas filtran por las
@@ -60,7 +60,7 @@ export class McpTasksService {
 
   async listLists(userId: string, workspaceId?: string) {
     const lists = await this.prisma.taskList.findMany({
-      where: { project: { workspace: memberOf(userId), archivedAt: null, ...(workspaceId ? { workspaceId } : {}) } },
+      where: { ...LIVE_LIST, project: { workspace: memberOf(userId), archivedAt: null, ...(workspaceId ? { workspaceId } : {}) } },
       select: locationSelect.select,
       orderBy: [{ project: { sortOrder: 'asc' } }, { sortOrder: 'asc' }],
       take: 500,

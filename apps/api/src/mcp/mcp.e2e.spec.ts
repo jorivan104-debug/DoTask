@@ -168,6 +168,7 @@ describe('Conector MCP (e2e)', () => {
       'list_projects',
       'list_tasks',
       'list_tasks_for_chat',
+      'list_trash',
       'list_workspaces',
     ]);
     expect(tools.body.result.tools.every((t: { annotations?: { readOnlyHint?: boolean } }) => t.annotations?.readOnlyHint)).toBe(true);

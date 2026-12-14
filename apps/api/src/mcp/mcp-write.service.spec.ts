@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import type { TrashService } from '../trash/trash.service';
 import { McpWriteService } from './mcp-write.service';
 import { toRecurrence } from './mcp-server.factory';
 import { PrismaService } from '../prisma/prisma.service';
@@ -17,7 +18,7 @@ describe('McpWriteService', () => {
     category: { findMany: jest.fn() },
     myDayEntry: { upsert: jest.fn(), deleteMany: jest.fn() },
   };
-  const workspaces = { assertTaskAccess: jest.fn() };
+  const workspaces = { assertTaskAccess: jest.fn(), assertMembership: jest.fn() };
   const tasks = { update: jest.fn(), addLink: jest.fn(), archive: jest.fn(), restore: jest.fn(), remove: jest.fn() };
   const projects = { deletionSummary: jest.fn(), remove: jest.fn() };
   const service = new McpWriteService(
@@ -26,11 +27,13 @@ describe('McpWriteService', () => {
     projects as unknown as ProjectsService,
     {} as TaskListsService,
     tasks as unknown as TasksService,
+    {} as TrashService,
   );
 
   beforeEach(() => {
     jest.resetAllMocks();
     workspaces.assertTaskAccess.mockResolvedValue({ workspaceId: 'ws-1' });
+    workspaces.assertMembership.mockResolvedValue({ role: 'owner' });
     tasks.update.mockResolvedValue({ nextTaskId: null });
     prisma.task.findFirst.mockResolvedValue({
       id: 't1',
@@ -79,8 +82,15 @@ describe('McpWriteService', () => {
 
   it('delete_task con confirm borra la tarea en su espacio', async () => {
     const res = await service.deleteTask('u1', 't1', true);
-    expect(tasks.remove).toHaveBeenCalledWith('t1', 'ws-1');
+    expect(tasks.remove).toHaveBeenCalledWith('t1', 'ws-1', 'u1', 'claude');
     expect(res).toMatchObject({ deleted: true, task: { id: 't1', title: 'Informe' } });
+  });
+
+  it('delete_project: solo el dueño del espacio', async () => {
+    prisma.project.findFirst.mockResolvedValue({ id: 'p1', workspaceId: 'ws-1', archivedAt: new Date() });
+    workspaces.assertMembership.mockResolvedValue({ role: 'member' });
+    await expect(service.deleteProject('u1', 'p1', true)).resolves.toMatchObject({ deleted: false });
+    expect(projects.remove).not.toHaveBeenCalled();
   });
 
   it('delete_project sin confirm solo cuenta lo que se perdería', async () => {
@@ -94,8 +104,8 @@ describe('McpWriteService', () => {
   it('delete_project con confirm borra y no toca proyectos ajenos', async () => {
     prisma.project.findFirst.mockResolvedValue({ id: 'p1', workspaceId: 'ws-1', archivedAt: new Date() });
     projects.remove.mockResolvedValue({ deleted: true, id: 'p1', name: 'Web', lists: 2, tasks: 7, openTasks: 3 });
-    await expect(service.deleteProject('u1', 'p1', true)).resolves.toMatchObject({ deleted: true, project: 'Web' });
-    expect(projects.remove).toHaveBeenCalledWith('p1', 'ws-1');
+    await expect(service.deleteProject('u1', 'p1', true)).resolves.toMatchObject({ deleted: true, in_trash: true, project: 'Web' });
+    expect(projects.remove).toHaveBeenCalledWith('p1', 'ws-1', 'u1');
 
     prisma.project.findFirst.mockResolvedValue(null);
     projects.remove.mockClear();

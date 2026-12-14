@@ -15,6 +15,7 @@ import { trimBlocksOnComplete } from '../calendar/block-trim';
 import { taskDetailInclude, toTaskDetail } from './task-view';
 
 export const ARCHIVED_TASK_MESSAGE = 'La tarea es de un proyecto archivado. Reactiva el proyecto para editarla.';
+export const ARCHIVED_LIST_TASK_MESSAGE = 'La tarea es de una lista archivada. Restaura la lista para editarla.';
 
 /** Quién origina el cambio (auditoría: la app o el conector de Claude). */
 export type ChangeSource = 'user' | 'claude';
@@ -44,17 +45,19 @@ export class TasksService {
   /** Para escrituras: la tarea debe ser del espacio y no estar archivada (solo lectura). */
   async findInWorkspaceOrFail(id: string, workspaceId: string) {
     const task = await this.prisma.task.findFirst({
-      where: { id, list: { project: { workspaceId } } },
+      // Las de la Papelera solo se ven y restauran desde la Papelera.
+      where: { id, deletedAt: null, list: { project: { workspaceId } } },
     });
     if (!task) throw new NotFoundException('Task not found');
-    // Solo las archivadas con su proyecto son de solo lectura; las archivadas una a una se restauran.
+    // Las archivadas con su proyecto o lista son de solo lectura; las archivadas una a una se restauran.
     if (task.archiveReason === 'project') throw new ConflictException(ARCHIVED_TASK_MESSAGE);
+    if (task.archiveReason === 'list') throw new ConflictException(ARCHIVED_LIST_TASK_MESSAGE);
     return task;
   }
 
   async getDetail(id: string, workspaceId: string, userId: string) {
     const task = await this.prisma.task.findFirst({
-      where: { id, list: { project: { workspaceId } } },
+      where: { id, deletedAt: null, list: { project: { workspaceId } } },
       include: taskDetailInclude(userId),
     });
     if (!task) throw new NotFoundException('Task not found');
@@ -193,9 +196,18 @@ export class TasksService {
     });
   }
 
-  async remove(id: string, workspaceId: string) {
+  /**
+   * Manda la tarea a la Papelera: sale de todas las vistas como una archivada (motivo
+   * `deleted`) y se puede restaurar durante 30 días; luego se purga.
+   */
+  async remove(id: string, workspaceId: string, userId: string | null = null, source: ChangeSource = 'user') {
     await this.findInWorkspaceOrFail(id, workspaceId);
-    await this.prisma.task.delete({ where: { id } });
+    const now = new Date();
+    await this.prisma.task.update({
+      where: { id },
+      data: { archivedAt: now, archiveReason: 'deleted', deletedAt: now, deletedById: userId, source },
+    });
+    return { id, trashed: true };
   }
 
   /**

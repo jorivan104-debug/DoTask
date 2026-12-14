@@ -36,7 +36,7 @@ export interface SmartTask {
   completedAt: string | null;
   /** Solo en «Archivo»: archivada o cancelada. */
   archivedAt?: string | null;
-  archiveReason?: 'archived' | 'cancelled' | 'project' | null;
+  archiveReason?: 'archived' | 'cancelled' | 'project' | 'list' | null;
   createdAt: string;
   assignee: { id: string; displayName: string } | null;
   inMyDay: boolean;
@@ -234,11 +234,3 @@ export function useUpdateList(workspaceId: string | undefined) {
   });
 }
 
-export function useDeleteList(workspaceId: string | undefined) {
-  const invalidate = useInvalidateWorkspace(workspaceId);
-  return useMutation({
-    mutationFn: ({ projectId, listId }: { projectId: string; listId: string }) =>
-      apiFetch(`/v1/workspaces/${workspaceId}/projects/${projectId}/lists/${listId}`, { method: 'DELETE' }),
-    onSuccess: () => void invalidate(),
-  });
-}

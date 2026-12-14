@@ -1,5 +1,6 @@
 import { Archive, ArchiveRestore, Ban, Trash2 } from 'lucide-react';
 import { useTaskLifecycle } from '../../hooks/useArchive';
+import { useTrashActions } from '../../hooks/useTrash';
 import { showUndo } from '../../lib/undo';
 import type { ActionItem } from '../common/ActionMenu';
 
@@ -12,14 +13,15 @@ interface TaskRef {
 
 /**
  * Acciones de una tarea, iguales en la fila y en el panel de detalle:
- * archivar y cancelar (con «Deshacer»), restaurar y eliminar para siempre.
+ * archivar y cancelar (con «Deshacer»), restaurar y mandar a la Papelera (también con «Deshacer»).
  */
 export function useTaskActions(workspaceId: string, task: TaskRef, onRemoved?: () => void): ActionItem[] {
   const lifecycle = useTaskLifecycle(workspaceId);
+  const trash = useTrashActions(workspaceId);
   const archived = !!task.archivedAt;
   const restore = () => lifecycle.restore.mutateAsync(task.id);
-  // Archivada con su proyecto: solo lectura, sin acciones.
-  if (task.archiveReason === 'project') return [];
+  // Archivada con su proyecto o su lista: solo lectura, sin acciones.
+  if (task.archiveReason === 'project' || task.archiveReason === 'list') return [];
 
   return [
     {
@@ -55,11 +57,11 @@ export function useTaskActions(workspaceId: string, task: TaskRef, onRemoved?: (
       label: 'Eliminar',
       icon: Trash2,
       danger: true,
-      confirm: `¿Eliminar «${task.title}» para siempre? Se borran sus pasos y enlaces y no se puede deshacer.`,
+      // Va a la Papelera (30 días) y se puede deshacer: no hace falta confirmar.
       onSelect: async () => {
         await lifecycle.remove.mutateAsync(task.id);
         onRemoved?.();
-        showUndo(`«${task.title}» se eliminó`);
+        showUndo(`«${task.title}» se movió a la Papelera`, () => trash.restore.mutateAsync({ kind: 'task', id: task.id }));
       },
     },
   ];

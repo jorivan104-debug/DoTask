@@ -1,8 +1,17 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Archive, ArchiveRestore, Ban, FolderOpen, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Ban, FolderOpen, ListTodo, Trash2 } from 'lucide-react';
 import { useDayContext } from '../hooks/useDayContext';
-import { useArchive, useProjectLifecycle, type ArchivedProject, type ArchiveContents } from '../hooks/useArchive';
+import {
+  useArchive,
+  useListLifecycle,
+  useProjectLifecycle,
+  type ArchivedList,
+  type ArchivedProject,
+  type ArchiveContents,
+} from '../hooks/useArchive';
+import { useTrash, useTrashActions } from '../hooks/useTrash';
+import TrashSection from '../components/archive/TrashSection';
 import { formatShortDate } from '../lib/day';
 import { showUndo } from '../lib/undo';
 import ActionMenu from '../components/common/ActionMenu';
@@ -16,15 +25,31 @@ const FILTERS: { value: TaskFilter; label: string }[] = [
   { value: 'cancelled', label: 'Canceladas' },
 ];
 
+const TABS = [
+  { value: 'archive', label: 'Archivo', icon: Archive },
+  { value: 'trash', label: 'Papelera', icon: Trash2 },
+] as const;
+
 /**
- * «Archivo» del espacio: lo que se quitó de la vista principal sin borrarlo.
- * Desde aquí se abre, se restaura o se elimina para siempre.
+ * «Archivo» del espacio: lo que se quitó de la vista principal sin borrarlo, y la
+ * Papelera (lo eliminado, que se restaura durante 30 días).
  */
 export default function ArchivePage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const ctx = useDayContext();
   const archiveQ = useArchive(workspaceId, ctx);
+  const trashQ = useTrash(workspaceId);
   const [filter, setFilter] = useState<TaskFilter>('all');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('ver') === 'papelera' ? 'trash' : 'archive';
+  const trashCount = trashQ.data ? trashQ.data.projects.length + trashQ.data.lists.length + trashQ.data.tasks.length : 0;
+
+  const selectTab = (value: (typeof TABS)[number]['value']) => {
+    const next = new URLSearchParams(params);
+    if (value === 'trash') next.set('ver', 'papelera');
+    else next.delete('ver');
+    setParams(next);
+  };
 
   if (!workspaceId) return null;
   const data = archiveQ.data;
@@ -38,15 +63,38 @@ export default function ArchivePage() {
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Archivo</h1>
           <p className="text-sm text-gray-500">
-            Proyectos y tareas que quitaste de la vista principal. Puedes restaurarlos cuando quieras.
+            {tab === 'trash'
+              ? 'Lo que eliminaste. Se puede restaurar durante 30 días; después se borra para siempre.'
+              : 'Proyectos, listas y tareas que quitaste de la vista principal. Puedes restaurarlos cuando quieras.'}
           </p>
         </div>
       </header>
 
-      {archiveQ.isPending && <p className="text-sm text-gray-500">Cargando archivo…</p>}
-      {archiveQ.isError && <p className="text-sm text-red-600">No se pudo cargar el archivo.</p>}
+      <div className="mb-6 flex gap-1 border-b border-gray-200" role="tablist" aria-label="Archivo o Papelera">
+        {TABS.map(({ value, label, icon: Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => selectTab(value)}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${
+              tab === value ? 'border-blue-600 font-semibold text-blue-800' : 'border-transparent text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            <Icon className="h-4 w-4" aria-hidden />
+            {label}
+            {value === 'trash' && trashCount > 0 && <span className="rounded-full bg-gray-100 px-1.5 text-xs text-gray-600">{trashCount}</span>}
+          </button>
+        ))}
+      </div>
 
-      {data && (
+      {tab === 'trash' && <TrashSection workspaceId={workspaceId} query={trashQ} />}
+
+      {tab === 'archive' && archiveQ.isPending && <p className="text-sm text-gray-500">Cargando archivo…</p>}
+      {tab === 'archive' && archiveQ.isError && <p className="text-sm text-red-600">No se pudo cargar el archivo.</p>}
+
+      {tab === 'archive' && data && (
         <>
           <section aria-labelledby="proyectos-archivados">
             <h2 id="proyectos-archivados" className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">
@@ -59,11 +107,24 @@ export default function ArchivePage() {
             ) : (
               <ul className="space-y-2">
                 {data.projects.map((p) => (
-                  <ArchivedProjectRow key={p.id} workspaceId={workspaceId} project={p} />
+                  <ArchivedProjectRow key={p.id} workspaceId={workspaceId} project={p} canDelete={!!trashQ.data?.canDeleteProjects} />
                 ))}
               </ul>
             )}
           </section>
+
+          {data.lists.length > 0 && (
+            <section className="mt-8" aria-labelledby="listas-archivadas">
+              <h2 id="listas-archivadas" className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">
+                Listas archivadas · {data.lists.length}
+              </h2>
+              <ul className="space-y-2">
+                {data.lists.map((l) => (
+                  <ArchivedListRow key={l.id} workspaceId={workspaceId} list={l} />
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="mt-8" aria-labelledby="tareas-archivadas">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -108,8 +169,54 @@ export default function ArchivePage() {
   );
 }
 
-function ArchivedProjectRow({ workspaceId, project }: { workspaceId: string; project: ArchivedProject }) {
+function ArchivedListRow({ workspaceId, list }: { workspaceId: string; list: ArchivedList }) {
+  const lifecycle = useListLifecycle(workspaceId);
+  const trash = useTrashActions(workspaceId);
+  const target = { projectId: list.project.id, listId: list.id };
+  const restore = async () => {
+    await lifecycle.restore.mutateAsync(target);
+    showUndo(`«${list.name}» volvió a «${list.project.name}»`);
+  };
+
+  return (
+    <li className="flex items-center gap-3 rounded-md bg-white px-3 py-2.5 shadow-sm ring-1 ring-gray-200">
+      <ListTodo className="h-5 w-5 shrink-0 text-gray-400" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-gray-900">{list.name}</p>
+        <p className="text-xs text-gray-500">
+          {list.project.name} · {list.taskCount} {list.taskCount === 1 ? 'tarea' : 'tareas'} · archivada el {formatShortDate(list.archivedAt)}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => void restore()}
+        className="hidden items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50 sm:inline-flex"
+      >
+        <ArchiveRestore className="h-4 w-4" aria-hidden />
+        Restaurar
+      </button>
+      <ActionMenu
+        label={`Acciones de ${list.name}`}
+        items={[
+          { label: 'Restaurar lista', icon: ArchiveRestore, onSelect: restore },
+          {
+            label: 'Mover a la Papelera',
+            icon: Trash2,
+            danger: true,
+            onSelect: async () => {
+              await lifecycle.remove.mutateAsync(target);
+              showUndo(`«${list.name}» se movió a la Papelera`, () => trash.restore.mutateAsync({ kind: 'list', id: list.id }));
+            },
+          },
+        ]}
+      />
+    </li>
+  );
+}
+
+function ArchivedProjectRow({ workspaceId, project, canDelete }: { workspaceId: string; project: ArchivedProject; canDelete: boolean }) {
   const lifecycle = useProjectLifecycle(workspaceId);
+  const trash = useTrashActions(workspaceId);
   const restore = async () => {
     await lifecycle.restore.mutateAsync(project.id);
     showUndo(`«${project.name}» volvió a la barra lateral`);
@@ -138,13 +245,15 @@ function ArchivedProjectRow({ workspaceId, project }: { workspaceId: string; pro
         items={[
           { label: 'Restaurar proyecto', icon: ArchiveRestore, onSelect: restore },
           {
-            label: 'Eliminar proyecto',
+            label: 'Mover a la Papelera',
             icon: Trash2,
             danger: true,
-            confirm: `¿Eliminar «${project.name}» para siempre con sus ${project.listCount} listas y ${project.taskCount} tareas? No se puede deshacer.`,
+            // Solo el dueño del espacio elimina proyectos; los demás pueden archivarlos.
+            hidden: !canDelete,
+            confirm: `¿Mover «${project.name}» a la Papelera con sus ${project.listCount} listas y ${project.taskCount} tareas? Se podrá restaurar durante 30 días.`,
             onSelect: async () => {
               await lifecycle.remove.mutateAsync(project.id);
-              showUndo(`«${project.name}» se eliminó`);
+              showUndo(`«${project.name}» se movió a la Papelera`, () => trash.restore.mutateAsync({ kind: 'project', id: project.id }));
             },
           },
         ]}

@@ -9,10 +9,11 @@ import { ProjectsModule } from '../projects/projects.module';
 import { TaskListsModule } from '../task-lists/task-lists.module';
 import { TasksModule } from '../tasks/tasks.module';
 import { CalendarModule } from '../calendar/calendar.module';
+import { TrashModule } from '../trash/trash.module';
 import { McpCalendarService } from './mcp-calendar.service';
 
 @Module({
-  imports: [OAuthModule, WorkspacesModule, ProjectsModule, TaskListsModule, TasksModule, CalendarModule],
+  imports: [OAuthModule, WorkspacesModule, ProjectsModule, TaskListsModule, TasksModule, CalendarModule, TrashModule],
   controllers: [McpController],
   providers: [McpServerFactory, McpTasksService, McpWriteService, McpCalendarService],
 })

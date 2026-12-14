@@ -1,3 +1,4 @@
+import { LIVE_LIST } from '../tasks/task-view';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
@@ -21,7 +22,7 @@ export class ProjectsService {
       });
     }
     const projects = await this.prisma.project.findMany({
-      where: { workspaceId, archivedAt: { not: null } },
+      where: { workspaceId, archivedAt: { not: null }, deletedAt: null },
       orderBy: { archivedAt: 'desc' },
       include: {
         archivedBy: { select: { id: true, displayName: true } },
@@ -37,12 +38,14 @@ export class ProjectsService {
 
   async findOneOrFail(id: string, workspaceId: string) {
     const project = await this.prisma.project.findFirst({
-      where: { id, workspaceId },
+      // Los de la Papelera solo se ven y restauran desde la Papelera.
+      where: { id, workspaceId, deletedAt: null },
       include: {
         links: { orderBy: { sortOrder: 'asc' } },
         archivedBy: { select: { id: true, displayName: true } },
         // Las listas viajan con el proyecto: la barra lateral no muestra los archivados.
         taskLists: {
+          where: LIVE_LIST,
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
           select: {
             id: true,
@@ -167,17 +170,17 @@ export class ProjectsService {
   }
 
   /**
-   * Borrado definitivo. Por seguridad solo se permite con proyectos ya archivados:
-   * nadie puede borrar por error un proyecto activo de un solo clic.
+   * Manda el proyecto a la Papelera (30 días). Por seguridad solo se permite con proyectos
+   * ya archivados: nadie borra por error un proyecto activo de un solo clic. Solo el dueño
+   * del espacio puede hacerlo (lo comprueba el controlador y el conector).
    */
-  async remove(id: string, workspaceId: string) {
+  async remove(id: string, workspaceId: string, userId: string | null = null) {
     const project = await this.findOneOrFail(id, workspaceId);
     if (!project.archivedAt) {
       throw new ConflictException('Solo se pueden eliminar proyectos archivados. Archívalo primero.');
     }
-    // Listas, tareas, pasos, enlaces y entradas de Mi día caen en cascada.
     const summary = await this.deletionSummary(id, workspaceId);
-    await this.prisma.project.delete({ where: { id } });
-    return { deleted: true, ...summary };
+    await this.prisma.project.update({ where: { id }, data: { deletedAt: new Date(), deletedById: userId } });
+    return { deleted: true, trashed: true, ...summary };
   }
 }

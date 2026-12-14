@@ -33,8 +33,17 @@ export function useArchivedProjects(workspaceId: string | undefined) {
   });
 }
 
+export interface ArchivedList {
+  id: string;
+  name: string;
+  archivedAt: string;
+  project: { id: string; name: string };
+  taskCount: number;
+}
+
 export interface ArchiveContents {
   projects: ArchivedProject[];
+  lists: ArchivedList[];
   tasks: (SmartTask & { archivedAt: string; archiveReason: ArchiveReason })[];
 }
 
@@ -129,6 +138,32 @@ export function useProjectLifecycle(workspaceId: string | undefined) {
     }),
     remove: useMutation({
       mutationFn: (projectId: string) => apiFetch(`${ws(workspaceId)}/projects/${projectId}`, { method: 'DELETE' }),
+      onMutate: () => void playSound('task-delete'),
+      ...opts,
+    }),
+  };
+}
+
+/** Archivar, restaurar y mandar a la Papelera una lista (con sus tareas). */
+export function useListLifecycle(workspaceId: string | undefined) {
+  const invalidate = useInvalidateWorkspace(workspaceId);
+  const opts = { onSuccess: () => void invalidate() };
+  const path = (projectId: string, listId: string) => `${ws(workspaceId)}/projects/${projectId}/lists/${listId}`;
+  return {
+    archive: useMutation({
+      mutationFn: ({ projectId, listId }: { projectId: string; listId: string }) =>
+        apiFetch<{ archivedTasks: number }>(`${path(projectId, listId)}/archive`, { method: 'POST' }),
+      onMutate: () => void playSound('task-archive'),
+      ...opts,
+    }),
+    restore: useMutation({
+      mutationFn: ({ projectId, listId }: { projectId: string; listId: string }) =>
+        apiFetch(`${path(projectId, listId)}/restore`, { method: 'POST' }),
+      ...opts,
+    }),
+    remove: useMutation({
+      mutationFn: ({ projectId, listId }: { projectId: string; listId: string }) =>
+        apiFetch(path(projectId, listId), { method: 'DELETE' }),
       onMutate: () => void playSound('task-delete'),
       ...opts,
     }),

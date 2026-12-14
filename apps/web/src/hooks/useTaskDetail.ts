@@ -37,7 +37,7 @@ export interface TaskDetail {
   completedAt: string | null;
   archivedAt: string | null;
   /** `project`: se archivó con su proyecto (solo lectura). */
-  archiveReason: 'archived' | 'cancelled' | 'project' | null;
+  archiveReason: 'archived' | 'cancelled' | 'project' | 'list' | null;
   assigneeId: string | null;
   assignee: { id: string; displayName: string } | null;
   source: 'user' | 'claude';

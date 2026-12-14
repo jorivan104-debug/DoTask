@@ -55,8 +55,23 @@ describe('TasksService', () => {
       prisma.task.findFirst.mockResolvedValue(null);
       await expect(service.findInWorkspaceOrFail('t-1', WS)).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.task.findFirst).toHaveBeenCalledWith({
-        where: { id: 't-1', list: { project: { workspaceId: WS } } },
+        where: { id: 't-1', deletedAt: null, list: { project: { workspaceId: WS } } },
       });
+    });
+
+    it('eliminar manda la tarea a la Papelera (no la borra)', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't-1', archiveReason: null });
+      await expect(service.remove('t-1', WS, 'u1')).resolves.toEqual({ id: 't-1', trashed: true });
+      expect(prisma.task.delete).not.toHaveBeenCalled();
+      const { data } = prisma.task.update.mock.calls.at(-1)[0];
+      expect(data).toMatchObject({ archiveReason: 'deleted', deletedById: 'u1' });
+      expect(data.deletedAt).toBeInstanceOf(Date);
+      expect(data.archivedAt).toEqual(data.deletedAt);
+    });
+
+    it('una tarea de una lista archivada es de solo lectura', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't-1', archiveReason: 'list' });
+      await expect(service.findInWorkspaceOrFail('t-1', WS)).rejects.toBeInstanceOf(ConflictException);
     });
 
     it('no borra una tarea de otro espacio', async () => {

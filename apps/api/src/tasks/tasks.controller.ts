@@ -83,7 +83,7 @@ export class TasksController {
     @CurrentUser() user: AuthUser,
   ) {
     await this.workspaces.assertMembership(wid, user.id);
-    await this.service.remove(id, wid);
+    await this.service.remove(id, wid, user.id);
   }
 
   @Post('tasks/:id/archive')

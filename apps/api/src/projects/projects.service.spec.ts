@@ -71,8 +71,10 @@ describe('ProjectsService — archivar', () => {
     expect(prisma.project.delete).not.toHaveBeenCalled();
     prisma.project.findFirst.mockResolvedValue({ ...archived, _count: { taskLists: 2 } });
     prisma.task.count.mockResolvedValueOnce(7).mockResolvedValueOnce(4);
-    await expect(service.remove('p1', WS)).resolves.toMatchObject({ deleted: true, lists: 2, tasks: 7, openTasks: 3 });
-    expect(prisma.project.delete).toHaveBeenCalledWith({ where: { id: 'p1' } });
+    await expect(service.remove('p1', WS, 'u1')).resolves.toMatchObject({ deleted: true, trashed: true, lists: 2, tasks: 7, openTasks: 3 });
+    // Va a la Papelera: no se borra todavía.
+    expect(prisma.project.delete).not.toHaveBeenCalled();
+    expect(prisma.project.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { deletedAt: expect.any(Date), deletedById: 'u1' } });
   });
 
   it('lista activos por defecto y archivados con sus conteos', async () => {
@@ -80,7 +82,7 @@ describe('ProjectsService — archivar', () => {
       { ...archived, archivedBy: null, taskLists: [{ _count: { tasks: 2 } }, { _count: { tasks: 3 } }] },
     ]);
     const list = await service.findByWorkspace(WS, true);
-    expect(prisma.project.findMany.mock.calls[0][0].where).toEqual({ workspaceId: WS, archivedAt: { not: null } });
+    expect(prisma.project.findMany.mock.calls[0][0].where).toEqual({ workspaceId: WS, archivedAt: { not: null }, deletedAt: null });
     expect(list[0]).toMatchObject({ listCount: 2, taskCount: 5 });
     await service.findByWorkspace(WS);
     expect(prisma.project.findMany.mock.calls[1][0].where).toEqual({ workspaceId: WS, archivedAt: null });

@@ -14,8 +14,10 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { ProjectsService } from '../projects/projects.service';
 import { TaskListsService } from '../task-lists/task-lists.service';
 import { TasksService } from '../tasks/tasks.service';
-import { toDbDay } from '../tasks/task-view';
+import { LIVE_LIST, toDbDay } from '../tasks/task-view';
 import { memberOf } from './mcp-tasks.service';
+import { canDeleteProjects, PROJECT_DELETE_FORBIDDEN } from '../trash/trash.rules';
+import { TrashService, type TrashKind } from '../trash/trash.service';
 
 /** Valida con los mismos esquemas que la API REST; los errores llegan a Claude como texto legible. */
 function parse<S extends z.ZodTypeAny>(schema: S, data: unknown): z.infer<S> {
@@ -79,7 +81,45 @@ export class McpWriteService {
     private projects: ProjectsService,
     private taskLists: TaskListsService,
     private tasks: TasksService,
+    private trash: TrashService,
   ) {}
+
+  // --- Papelera y listas archivadas ---
+
+  async listTrash(userId: string, workspaceId: string) {
+    const trash = await this.trash.list(workspaceId, userId);
+    const by = (b: { displayName: string } | null) => b?.displayName ?? null;
+    return {
+      projects: trash.projects.map((p) => ({ id: p.id, name: p.name, deleted_by: by(p.deletedBy), days_left: p.daysLeft, lists: p.listCount })),
+      lists: trash.lists.map((l) => ({ id: l.id, name: l.name, project: l.project.name, deleted_by: by(l.deletedBy), days_left: l.daysLeft, tasks: l.taskCount })),
+      tasks: trash.tasks.map((t) => ({ id: t.id, title: t.title, list: t.list.name, project: t.list.project.name, deleted_by: by(t.deletedBy), days_left: t.daysLeft })),
+    };
+  }
+
+  async restoreFromTrash(userId: string, workspaceId: string, kind: TrashKind, id: string) {
+    return this.trash.restore(workspaceId, userId, kind, id);
+  }
+
+  async archiveList(userId: string, listId: string) {
+    const list = await this.ownedList(userId, listId);
+    const result = await this.taskLists.archive(list.id, list.projectId, userId);
+    return { archived: true, list: { id: list.id, name: list.name }, archived_tasks: result.archivedTasks };
+  }
+
+  async restoreList(userId: string, listId: string) {
+    const list = await this.ownedList(userId, listId);
+    const result = await this.taskLists.restore(list.id, list.projectId);
+    return { restored: true, list: { id: list.id, name: list.name }, restored_tasks: result.restoredTasks };
+  }
+
+  private async ownedList(userId: string, listId: string) {
+    const list = await this.prisma.taskList.findFirst({
+      where: { id: listId, deletedAt: null, project: { archivedAt: null, workspace: memberOf(userId) } },
+      select: { id: true, name: true, projectId: true },
+    });
+    if (!list) throw new NotFoundException('Lista no encontrada, en la Papelera, de un proyecto archivado o sin acceso');
+    return list;
+  }
 
   /** Proyectos activos del espacio con sus listas (los archivados no se muestran). */
   async listProjects(userId: string, workspaceId: string) {
@@ -90,7 +130,7 @@ export class McpWriteService {
         id: true,
         name: true,
         description: true,
-        taskLists: { select: { id: true, name: true }, orderBy: { sortOrder: 'asc' } },
+        taskLists: { where: LIVE_LIST, select: { id: true, name: true }, orderBy: { sortOrder: 'asc' } },
       },
       orderBy: { sortOrder: 'asc' },
     });
@@ -155,10 +195,10 @@ export class McpWriteService {
 
   async createTask(userId: string, args: CreateTaskArgs) {
     const list = await this.prisma.taskList.findFirst({
-      where: { id: args.listId, project: { archivedAt: null, workspace: memberOf(userId) } },
+      where: { id: args.listId, ...LIVE_LIST, project: { archivedAt: null, workspace: memberOf(userId) } },
       select: { id: true, project: { select: { workspaceId: true } } },
     });
-    if (!list) throw new NotFoundException('Lista no encontrada, de un proyecto archivado o sin acceso');
+    if (!list) throw new NotFoundException('Lista no encontrada, archivada, de un proyecto archivado o sin acceso');
     const workspaceId = list.project.workspaceId;
 
     const data = parse(createTaskSchema, {
@@ -283,8 +323,8 @@ export class McpWriteService {
   }
 
   /**
-   * Elimina una tarea con sus pasos, categorías, enlaces y comentarios. Sin `confirm`
-   * solo describe lo que se borraría. No se puede deshacer.
+   * Manda una tarea a la Papelera (se restaura durante 30 días). Sin `confirm` solo
+   * describe lo que se eliminaría.
    */
   async deleteTask(userId: string, taskId: string, confirm: boolean) {
     const workspaceId = await this.workspaceOfTask(userId, taskId);
@@ -293,16 +333,21 @@ export class McpWriteService {
       return {
         preview: true,
         will_delete: preview,
-        note: 'No se borró nada. Pide confirmación al usuario y vuelve a llamar con confirm: true. No se puede deshacer.',
+        note: 'No se borró nada. Pide confirmación al usuario y vuelve a llamar con confirm: true. Irá a la Papelera (30 días).',
       };
     }
-    await this.tasks.remove(taskId, workspaceId);
-    return { deleted: true, task: { id: preview.id, title: preview.title, location: preview.location } };
+    await this.tasks.remove(taskId, workspaceId, userId, 'claude');
+    return {
+      deleted: true,
+      in_trash: true,
+      task: { id: preview.id, title: preview.title, location: preview.location },
+      note: 'Está en la Papelera: se puede restaurar durante 30 días con restore_from_trash.',
+    };
   }
 
   /**
-   * Elimina un proyecto con todas sus listas y tareas (también las completadas). Sin
-   * `confirm` solo cuenta lo que se borraría. No se puede deshacer.
+   * Manda un proyecto archivado a la Papelera con todas sus listas y tareas. Solo el
+   * dueño del espacio. Sin `confirm` solo cuenta lo que se eliminaría.
    */
   async deleteProject(userId: string, projectId: string, confirm: boolean) {
     const project = await this.prisma.project.findFirst({
@@ -310,6 +355,8 @@ export class McpWriteService {
       select: { id: true, workspaceId: true, archivedAt: true },
     });
     if (!project) throw new NotFoundException('Proyecto no encontrado o sin acceso');
+    const member = await this.workspaces.assertMembership(project.workspaceId, userId);
+    if (!canDeleteProjects(member.role)) return { deleted: false, note: PROJECT_DELETE_FORBIDDEN };
     // Igual que en la app: solo se eliminan proyectos archivados (el usuario lo archiva en la app).
     if (!project.archivedAt) {
       return {
@@ -327,12 +374,13 @@ export class McpWriteService {
           tasks: summary.tasks,
           open_tasks: summary.openTasks,
         },
-        note: 'No se borró nada. Muestra estas cifras al usuario, pide confirmación y vuelve a llamar con confirm: true. No se puede deshacer.',
+        note: 'No se borró nada. Muestra estas cifras al usuario, pide confirmación y vuelve a llamar con confirm: true. Irá a la Papelera (30 días).',
       };
     }
-    const result = await this.projects.remove(project.id, project.workspaceId);
+    const result = await this.projects.remove(project.id, project.workspaceId, userId);
     return {
       deleted: true,
+      in_trash: true,
       project: result.name,
       lists: result.lists,
       tasks: result.tasks,
