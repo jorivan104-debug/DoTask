@@ -1,6 +1,8 @@
 import { SMART_LISTS } from '../../lib/smartLists';
 import { smartListPath } from '../../lib/workspacePaths';
 import type { SmartCounts } from '../../hooks/useSmartLists';
+import { CalendarDays } from 'lucide-react';
+import { calendarPath } from '../../lib/workspacePaths';
 import SidebarItem from './SidebarItem';
 
 type Props = {
@@ -25,6 +27,15 @@ export default function SmartListNav({ workspaceId, counts, onNavigate }: Props)
           />
         </li>
       ))}
+      <li>
+        <SidebarItem
+          to={calendarPath(workspaceId)}
+          icon={CalendarDays}
+          label="Calendario"
+          iconClassName="text-teal-600"
+          onNavigate={onNavigate}
+        />
+      </li>
     </ul>
   );
 }

@@ -11,6 +11,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { nextOccurrence } from './recurrence';
+import { trimBlocksOnComplete } from '../calendar/block-trim';
 import { taskDetailInclude, toTaskDetail } from './task-view';
 
 export const ARCHIVED_TASK_MESSAGE = 'La tarea es de un proyecto archivado. Reactiva el proyecto para editarla.';
@@ -156,6 +157,9 @@ export class TasksService {
             : undefined,
         },
       });
+
+      // Los bloques de tiempo reservados para la tarea se recortan al tiempo usado.
+      if (completing) await trimBlocksOnComplete(tx, id, completedAt ?? new Date());
 
       if (!completing || !recurrence || !next) return { ...updated, nextTaskId: null };
 

@@ -32,6 +32,8 @@ model User {
   pushSubscriptions  PushSubscription[]
   archivedProjects   Project[]              @relation("ProjectArchivedBy")
   notifications      Notification[]
+  calendars          Calendar[]             @relation("CalendarOwner")
+  createdEvents      CalendarEvent[]        @relation("CalendarEventCreator")
 
   @@map("users")
 }
@@ -48,6 +50,7 @@ model Workspace {
   projects    Project[]
   invitations WorkspaceInvitation[]
   categories  Category[]
+  calendars   Calendar[]
 
   @@map("workspaces")
 }
@@ -160,6 +163,7 @@ model Task {
   steps           TaskStep[]
   categories      TaskCategory[]
   linkedResources TaskLinkedResource[]
+  calendarEvents  CalendarEvent[]
 
   @@index([listId, sortOrder])
   @@index([assigneeId])
@@ -326,4 +330,97 @@ model AppSetting {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
   @@map("app_settings")
+}
+
+/// Calendario: personal (`ownerUserId` con valor, solo lo ve su dueño) o del espacio (null, lo ven todos).
+model Calendar {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  ownerUserId String?  @map("owner_user_id") @db.Uuid
+  name        String
+  /// Mismos colores que las categorías.
+  color       String   @default("blue")
+  /// dotask | google (fase C5)
+  source      String   @default("dotask")
+  externalId  String?  @map("external_id")
+  syncToken   String?  @map("sync_token")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  owner     User?           @relation("CalendarOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  events    CalendarEvent[]
+
+  @@index([workspaceId, ownerUserId])
+  @@map("calendars")
+}
+
+/// Evento del calendario. Con `taskId` es un bloque de tiempo reservado para una tarea.
+model CalendarEvent {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  calendarId    String    @map("calendar_id") @db.Uuid
+  title         String
+  description   String?
+  location      String?
+  startAt       DateTime  @map("start_at") @db.Timestamptz()
+  endAt         DateTime  @map("end_at") @db.Timestamptz()
+  /// Fin planeado antes de recortar un bloque al completar su tarea.
+  originalEndAt DateTime? @map("original_end_at") @db.Timestamptz()
+  allDay        Boolean   @default(false) @map("all_day")
+  timezone      String?
+  /// Mismo formato de repetición que las tareas.
+  recurrence    Json?
+  color         String?
+  /// Ocupado (true) o disponible.
+  busy          Boolean   @default(true)
+  /// Avisos: minutos antes del inicio.
+  reminders     Int[]     @default([])
+  taskId        String?   @map("task_id") @db.Uuid
+  createdById   String?   @map("created_by_id") @db.Uuid
+  /// user | claude | google
+  source        String    @default("user")
+  externalId    String?   @map("external_id")
+  etag          String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  calendar      Calendar                    @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  task          Task?                       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdBy     User?                       @relation("CalendarEventCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  exceptions    CalendarEventException[]
+  notifications CalendarEventNotification[]
+
+  @@index([calendarId, startAt])
+  @@index([taskId])
+  @@map("calendar_events")
+}
+
+/// Cambio o cancelación de una sola repetición de un evento periódico.
+model CalendarEventException {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId       String    @map("event_id") @db.Uuid
+  originalStart DateTime  @map("original_start") @db.Timestamptz()
+  cancelled     Boolean   @default(false)
+  startAt       DateTime? @map("start_at") @db.Timestamptz()
+  endAt         DateTime? @map("end_at") @db.Timestamptz()
+  title         String?
+
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, originalStart])
+  @@map("calendar_event_exceptions")
+}
+
+/// Avisos ya enviados de un evento (por repetición y minutos antes), para no repetirlos.
+model CalendarEventNotification {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId         String   @map("event_id") @db.Uuid
+  occurrenceStart DateTime @map("occurrence_start") @db.Timestamptz()
+  minutesBefore   Int      @map("minutes_before")
+  sentAt          DateTime @default(now()) @map("sent_at") @db.Timestamptz()
+
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, occurrenceStart, minutesBefore])
+  @@map("calendar_event_notifications")
 }

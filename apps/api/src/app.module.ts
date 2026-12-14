@@ -17,6 +17,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
 import { CategoriesModule } from './categories/categories.module';
 import { SmartListsModule } from './smart-lists/smart-lists.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { CalendarModule } from './calendar/calendar.module';
 import { DEFAULT_THROTTLE } from './common/throttle';
 
 @Module({
@@ -38,6 +39,7 @@ import { DEFAULT_THROTTLE } from './common/throttle';
     CategoriesModule,
     IntegrationsModule,
     NotificationsModule,
+    CalendarModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

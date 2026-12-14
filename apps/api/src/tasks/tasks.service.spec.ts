@@ -27,6 +27,7 @@ describe('TasksService', () => {
     taskCategory: { findMany: jest.fn() },
     taskLinkedResource: { findFirst: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
     category: { count: jest.fn() },
+    calendarEvent: { findMany: jest.fn(), update: jest.fn(), delete: jest.fn() },
     $transaction: jest.fn(),
   };
   const workspaces = {
@@ -45,6 +46,7 @@ describe('TasksService', () => {
     prisma.task.update.mockImplementation(({ data }) => Promise.resolve({ id: 't-1', listId: LIST, ...data }));
     prisma.task.create.mockImplementation(({ data }) => Promise.resolve({ id: 'nueva', ...data }));
     prisma.taskStep.findMany.mockResolvedValue([]);
+    prisma.calendarEvent.findMany.mockResolvedValue([]);
     prisma.taskCategory.findMany.mockResolvedValue([]);
   });
 
@@ -272,6 +274,27 @@ describe('TasksService', () => {
       prisma.taskLinkedResource.deleteMany.mockResolvedValue({ count: 0 });
       await expect(service.removeLink('t-1', 'r-otro', WS)).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.taskLinkedResource.deleteMany).toHaveBeenCalledWith({ where: { id: 'r-otro', taskId: 't-1' } });
+    });
+  });
+  describe('bloques del calendario al completar', () => {
+    it('recorta el bloque en curso y borra los futuros', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't-1', listId: LIST, status: 'in_progress', recurrence: null });
+      const now = Date.now();
+      prisma.calendarEvent.findMany.mockResolvedValue([
+        { id: 'en-curso', startAt: new Date(now - 30 * 60_000), endAt: new Date(now + 30 * 60_000) },
+        { id: 'futuro', startAt: new Date(now + 3600_000), endAt: new Date(now + 7200_000) },
+        { id: 'pasado', startAt: new Date(now - 7200_000), endAt: new Date(now - 3600_000) },
+      ]);
+      await service.update('t-1', WS, { status: 'completed' });
+      expect(prisma.calendarEvent.delete).toHaveBeenCalledWith({ where: { id: 'futuro' } });
+      expect(prisma.calendarEvent.update).toHaveBeenCalledTimes(1);
+      expect(prisma.calendarEvent.update.mock.calls[0][0].where).toEqual({ id: 'en-curso' });
+    });
+
+    it('editar sin completar no toca los bloques', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't-1', listId: LIST, status: 'in_progress', recurrence: null });
+      await service.update('t-1', WS, { title: 'Otro' });
+      expect(prisma.calendarEvent.findMany).not.toHaveBeenCalled();
     });
   });
 });

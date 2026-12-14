@@ -101,6 +101,17 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - Lo archivado no aparece en listas, Mi día, sugerencias, contadores, avisos push ni en el conector de Claude. Columnas `archived_at` + `archived_by_id` en `projects` y `archived_at` + `archive_reason` (`archived` | `cancelled` | `project`) en `tasks`; migración única `20261213120000_archivar` (aditiva). `project` marca las tareas archivadas junto con su proyecto: son de solo lectura y vuelven al reactivarlo.
 - API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `POST …/projects/:id/archive`, `POST …/projects/:id/restore`, `GET …/archive`. Conector MCP: `archive_task`, `restore_task`, `delete_task` y `delete_project` (con vista previa y `confirm`).
 
+## Calendario
+
+Calendario estilo Google en `/workspaces/:id/calendario` (ítem «Calendario» de la barra lateral), con FullCalendar (plugins MIT, cargado solo al abrirlo):
+
+- Vistas Día («Hoy», por defecto), 4 días, Semana, Mes y Agenda. Atajos: `T` hoy, `D` día, `X` 4 días, `W` semana, `M` mes, `A` agenda, `J`/`K` siguiente/anterior.
+- **Tareas de hoy** a la izquierda (Mi día, las que vencen hoy y las vencidas): se completan con la casilla y se **arrastran al calendario** para reservarles tiempo (bloque de 1 h que se estira).
+- Eventos: clic o arrastre sobre un hueco para crear; arrastrar para mover; estirar para cambiar la duración; clic para editar o borrar.
+- Las tareas con vencimiento salen en «Todo el día». Los bloques de tarea tienen borde punteado y casilla; al completar la tarea se **recortan** a la hora real (el futuro se borra y el pasado queda igual).
+- Calendarios: «Mi calendario» (personal) y uno del espacio, con casillas para mostrar u ocultar.
+- API: `GET …/calendar?from&to`, `GET|POST …/calendars`, `POST …/events`, `PATCH|DELETE …/events/:id`, `POST …/tasks/:id/schedule`. Migración `20261214120000_calendario` (aditiva).
+
 ## Identidad visual
 
 Logo con destello (`branding/`, `components/brand/`), paleta de la guía como variables de Tailwind en `src/index.css` (`bg-brand`, `text-ink`, `bg-spark`…), íconos de la PWA y de Android, y celebración (`components/feedback/`) cuando se completa todo Mi día, junto con el sonido `all-done`.
