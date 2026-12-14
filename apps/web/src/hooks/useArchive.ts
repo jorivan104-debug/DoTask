@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { dayContextQuery, type DayContext } from '../lib/day';
 import { useInvalidateWorkspace, type SmartTask } from './useSmartLists';
+import { playSound } from '../lib/sounds';
 
 export type ArchiveReason = 'archived' | 'cancelled';
 
@@ -65,7 +66,10 @@ export function useArchiveProject(workspaceId: string | undefined) {
         method: 'POST',
         body: JSON.stringify({ confirmName }),
       }),
-    onSuccess: () => void invalidate(),
+    onSuccess: () => {
+      void playSound('task-archive');
+      void invalidate();
+    },
   });
 }
 
@@ -98,6 +102,7 @@ export function useTaskLifecycle(workspaceId: string | undefined) {
     archive: useMutation({
       mutationFn: ({ taskId, reason = 'archived' }: { taskId: string; reason?: ArchiveReason }) =>
         apiFetch(`${ws(workspaceId)}/tasks/${taskId}/archive`, { method: 'POST', body: JSON.stringify({ reason }) }),
+      onMutate: () => void playSound('task-archive'),
       ...opts,
     }),
     restore: useMutation({
@@ -106,6 +111,7 @@ export function useTaskLifecycle(workspaceId: string | undefined) {
     }),
     remove: useMutation({
       mutationFn: (taskId: string) => apiFetch(`${ws(workspaceId)}/tasks/${taskId}`, { method: 'DELETE' }),
+      onMutate: () => void playSound('task-delete'),
       ...opts,
     }),
   };
@@ -123,6 +129,7 @@ export function useProjectLifecycle(workspaceId: string | undefined) {
     }),
     remove: useMutation({
       mutationFn: (projectId: string) => apiFetch(`${ws(workspaceId)}/projects/${projectId}`, { method: 'DELETE' }),
+      onMutate: () => void playSound('task-delete'),
       ...opts,
     }),
   };

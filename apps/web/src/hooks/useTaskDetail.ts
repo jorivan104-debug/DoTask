@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { useInvalidateWorkspace, type CategoryRef, type Recurrence, type TaskImportance, type TaskLocation, type TaskStatus } from './useSmartLists';
+import { playSound } from '../lib/sounds';
 
 export interface TaskStep {
   id: string;
@@ -75,6 +76,9 @@ export function useTaskDetailActions(workspaceId: string | undefined, taskId: st
         method: 'PATCH',
         body: JSON.stringify(patch),
       }),
+    onMutate: ({ patch }) => {
+      if (patch.isChecked !== undefined) void playSound('step-toggle');
+    },
     ...opts,
   });
   const removeStep = useMutation({
@@ -97,6 +101,7 @@ export function useTaskDetailActions(workspaceId: string | undefined, taskId: st
   });
   const removeTask = useMutation({
     mutationFn: () => apiFetch(base(workspaceId, taskId), { method: 'DELETE' }),
+    onMutate: () => void playSound('task-delete'),
     ...opts,
   });
 

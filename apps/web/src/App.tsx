@@ -6,7 +6,7 @@ import {
   Outlet,
   useLocation,
 } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, MutationCache, QueryClientProvider } from '@tanstack/react-query';
 import { useAuth } from './hooks/useAuth';
 import { useWorkspaces } from './hooks/useWorkspaces';
 import LoginPage from './pages/LoginPage';
@@ -22,8 +22,11 @@ import ArchivePage from './pages/ArchivePage';
 import ProjectDetailPage from './pages/ProjectDetailPage';
 import SmartListPage from './pages/SmartListPage';
 import { SMART_LISTS } from './lib/smartLists';
+import { playSound } from './lib/sounds';
 
 const queryClient = new QueryClient({
+  // Una acción que falla suena `error` (las cargas en segundo plano no suenan: son consultas).
+  mutationCache: new MutationCache({ onError: () => void playSound('error') }),
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 });
 

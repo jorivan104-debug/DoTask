@@ -9,15 +9,21 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' };
   }
   const title = data.title || 'DoTask';
+  // Con la app abierta, le avisa para que suene el sonido de DoTask (Web Push solo
+  // permite el sonido del sistema en la notificación).
+  const tellClients = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((windows) => windows.forEach((w) => w.postMessage({ type: 'dotask-push', kind: data.kind })));
   event.waitUntil(
-    self.registration.showNotification(title, {
+    Promise.all([tellClients, self.registration.showNotification(title, {
       body: data.body || '',
       icon: '/pwa-192x192.png',
       badge: '/pwa-192x192.png',
       tag: data.tag,
       renotify: !!data.tag,
       data: { url: data.url || '/' },
-    }),
+      silent: false,
+    })]),
   );
 });
 

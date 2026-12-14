@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../lib/api';
 import { dayContextQuery, type DayContext } from '../lib/day';
 import type { SmartListKind } from '../lib/smartLists';
+import { playSound } from '../lib/sounds';
+import { cachedMyDay, findCachedTask, soundForTaskPatch } from '../lib/taskSounds';
 
 export interface TaskLocation {
   projectId: string;
@@ -140,6 +142,9 @@ export function useToggleMyDay(workspaceId: string | undefined, ctx: DayContext)
         method: add ? 'PUT' : 'DELETE',
         ...(add ? { body: JSON.stringify({ day: ctx.day }) } : {}),
       }),
+    onMutate: ({ add }) => {
+      if (add) void playSound('my-day-add');
+    },
     onSuccess: () => void invalidate(),
   });
 }
@@ -169,7 +174,13 @@ export interface Recurrence {
 /** Edita una tarea desde cualquier vista. */
 export function useUpdateTask(workspaceId: string | undefined) {
   const invalidate = useInvalidateWorkspace(workspaceId);
+  const qc = useQueryClient();
   return useMutation({
+    // El sonido va al pulsar (como la casilla); si la API falla, suena `error`.
+    onMutate: ({ taskId, patch }) => {
+      const sound = soundForTaskPatch(patch, findCachedTask(qc, workspaceId, taskId), cachedMyDay(qc, workspaceId));
+      if (sound) void playSound(sound);
+    },
     mutationFn: ({ taskId, patch }: { taskId: string; patch: TaskPatch }) =>
       apiFetch<{ id: string; nextTaskId: string | null }>(`/v1/workspaces/${workspaceId}/tasks/${taskId}`, {
         method: 'PATCH',
@@ -192,6 +203,7 @@ export function useCreateTaskInList(workspaceId: string | undefined) {
         method: 'POST',
         body: JSON.stringify(task),
       }),
+    onMutate: () => void playSound('task-create'),
     onSuccess: () => void invalidate(),
   });
 }

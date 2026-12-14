@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, Ban, Check, Star, Sun, SunDim, X, Bot, ListTodo } from 'lucide-react';
 import { useDayContext } from '../../hooks/useDayContext';
 import { type TaskPatch, useNavigation, useToggleMyDay, useUpdateTask } from '../../hooks/useSmartLists';
@@ -14,12 +14,17 @@ import ActionMenu from '../common/ActionMenu';
 import { useTaskActions } from '../tasks/useTaskActions';
 import { useTaskLifecycle } from '../../hooks/useArchive';
 import { showUndo } from '../../lib/undo';
+import { playSound } from '../../lib/sounds';
+import { getTapEnabled } from '../../lib/taskSounds';
 
 type Props = { workspaceId: string; taskId: string; onClose: () => void };
 
 /** Panel de detalle de una tarea, en el orden de Microsoft To Do. */
 export default function TaskDetailPanel({ workspaceId, taskId, onClose }: Props) {
   const detailQ = useTaskDetail(workspaceId, taskId);
+  useEffect(() => {
+    if (getTapEnabled()) void playSound('tap');
+  }, [taskId]);
 
   return (
     <aside className="flex h-full flex-col bg-gray-50" aria-label="Detalle de la tarea">

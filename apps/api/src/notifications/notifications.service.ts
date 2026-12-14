@@ -35,7 +35,7 @@ export class NotificationsService {
         taskId: input.taskId ?? null,
       })),
     });
-    return this.push.sendToUsers(ids, { title: input.title, body: input.body, url: input.url, tag: input.tag });
+    return this.push.sendToUsers(ids, { title: input.title, body: input.body, url: input.url, tag: input.tag, kind: input.kind });
   }
 
   /** Últimas alertas; con `after`, solo las posteriores (la app de escritorio sondea así). */

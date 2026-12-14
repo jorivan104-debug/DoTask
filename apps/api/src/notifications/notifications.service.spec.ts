@@ -14,7 +14,7 @@ describe('NotificationsService', () => {
   it('guarda la alerta en la bandeja de cada usuario y la envía por push', async () => {
     await service.notify(['u1', 'u1', 'u2'], { kind: 'reminder', title: 'T', body: 'B', url: '/x', taskId: 't1', tag: 'r' });
     expect(prisma.notification.createMany.mock.calls[0][0].data).toHaveLength(2);
-    expect(push.sendToUsers).toHaveBeenCalledWith(['u1', 'u2'], { title: 'T', body: 'B', url: '/x', tag: 'r' });
+    expect(push.sendToUsers).toHaveBeenCalledWith(['u1', 'u2'], { title: 'T', body: 'B', url: '/x', tag: 'r', kind: 'reminder' });
   });
 
   it('solo marca como leídas las alertas del propio usuario', async () => {
