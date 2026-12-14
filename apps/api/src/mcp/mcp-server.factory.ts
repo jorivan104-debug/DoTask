@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Recurrence } from '@dotask/shared';
 import { McpTasksService } from './mcp-tasks.service';
 import { McpWriteService } from './mcp-write.service';
+import { McpCalendarService } from './mcp-calendar.service';
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
 /** Crea elementos nuevos: no modifica ni borra nada existente. */
@@ -85,6 +86,7 @@ export class McpServerFactory {
   constructor(
     private tasks: McpTasksService,
     private writes: McpWriteService,
+    private calendar: McpCalendarService,
   ) {}
 
   create(userId: string, scopes: string[] = ['tasks:read']): McpServer {
@@ -104,6 +106,12 @@ export class McpServerFactory {
               'Antes de completar una tarea, confirma con el usuario si no lo pidió explícitamente. ' +
               'Eliminar no se puede deshacer: antes de delete_task o delete_project con confirm: true, llama sin confirm para ver qué se borraría, ' +
               'muéstraselo al usuario y espera su sí explícito en el chat. '
+            : '') +
+          'Calendario: get_day_agenda muestra el día (eventos, bloques de tiempo de tareas y tareas que vencen); ' +
+          'find_free_time busca huecos libres. ' +
+          (canWrite
+            ? 'Para "organiza mi día", mira la agenda y los huecos, propón un plan y, cuando el usuario lo apruebe, reserva tiempo con schedule_task ' +
+              '(el bloque se recorta solo cuando la tarea se completa) o crea eventos con create_event. '
             : '') +
           'Las fechas van en ISO 8601 con zona horaria; "hoy" y "Mi día" se calculan con la zona horaria del usuario.',
       },
@@ -239,6 +247,66 @@ export class McpServerFactory {
         annotations: READ_ONLY,
       },
       async ({ workspace_id }) => run(() => this.writes.listCategories(userId, workspace_id)),
+    );
+
+    server.registerTool(
+      'get_day_agenda',
+      {
+        title: 'Agenda del día',
+        description:
+          'La agenda de un día en el calendario de DoTask: eventos, bloques de tiempo reservados para tareas y las tareas que vencen ese día. ' +
+          'Por defecto, hoy en la zona horaria del usuario.',
+        inputSchema: {
+          workspace_id: z.string().uuid(),
+          date: localDay.optional().describe('Día local AAAA-MM-DD (por defecto hoy)'),
+          timezone: z.string().max(64).optional().describe('Zona horaria IANA (por defecto la del usuario)'),
+        },
+        annotations: READ_ONLY,
+      },
+      async ({ workspace_id, date, timezone }) => run(() => this.calendar.dayAgenda(userId, workspace_id, date, timezone)),
+    );
+
+    server.registerTool(
+      'list_events',
+      {
+        title: 'Listar eventos del calendario',
+        description:
+          'Eventos y bloques de tarea que se cruzan con [from, to) (máximo 62 días), con cada repetición por separado, y las tareas que vencen en el rango.',
+        inputSchema: { workspace_id: z.string().uuid(), from: isoDate, to: isoDate },
+        annotations: READ_ONLY,
+      },
+      async ({ workspace_id, from, to }) => run(() => this.calendar.listEvents(userId, workspace_id, from, to)),
+    );
+
+    server.registerTool(
+      'find_free_time',
+      {
+        title: 'Buscar huecos libres',
+        description:
+          'Huecos libres de al menos `minutes` minutos en el horario de trabajo (9 a 18 por defecto), entre from_date y to_date (días locales, máximo 14). ' +
+          'Cuentan como ocupados los eventos y bloques marcados como ocupados. Sirve para proponer cuándo hacer una tarea.',
+        inputSchema: {
+          workspace_id: z.string().uuid(),
+          minutes: z.number().int().min(5).max(720).describe('Duración mínima del hueco'),
+          from_date: localDay.optional().describe('Primer día (por defecto hoy)'),
+          to_date: localDay.optional().describe('Último día (por defecto el mismo)'),
+          start_hour: z.number().int().min(0).max(23).optional().describe('Hora de inicio de la jornada (por defecto 9)'),
+          end_hour: z.number().int().min(1).max(24).optional().describe('Hora de fin de la jornada (por defecto 18)'),
+          timezone: z.string().max(64).optional(),
+        },
+        annotations: READ_ONLY,
+      },
+      async (args) =>
+        run(() =>
+          this.calendar.findFreeTime(userId, args.workspace_id, {
+            minutes: args.minutes,
+            fromDay: args.from_date,
+            toDay: args.to_date,
+            startHour: args.start_hour,
+            endHour: args.end_hour,
+            timezone: args.timezone,
+          }),
+        ),
     );
 
     if (!canWrite) return server;
@@ -505,6 +573,104 @@ export class McpServerFactory {
       },
       async ({ project_id, confirm }) =>
         run(() => this.writes.deleteProject(userId, project_id, confirm === true)),
+    );
+
+    const eventFields = {
+      title: z.string().min(1).max(500),
+      start: isoDate.describe('Inicio en ISO 8601'),
+      end: isoDate.describe('Fin en ISO 8601'),
+      all_day: z.boolean().optional(),
+      description: z.string().max(10000).optional(),
+      location: z.string().max(500).optional(),
+      reminders_minutes: z.array(z.number().int().min(0).max(40320)).max(5).optional().describe('Avisos: minutos antes del inicio, p. ej. [10]'),
+      repeat: repeatInput.optional(),
+      busy: z.boolean().optional().describe('Ocupado (por defecto true); false = disponible'),
+    };
+
+    server.registerTool(
+      'create_event',
+      {
+        title: 'Crear evento',
+        description:
+          'Crea un evento en el calendario de DoTask. Por defecto va al calendario personal del usuario; pasa calendar_id para el del espacio (ver get_day_agenda). ' +
+          'Para reservar tiempo para una tarea existente usa schedule_task.',
+        inputSchema: { workspace_id: z.string().uuid(), calendar_id: z.string().uuid().optional(), ...eventFields },
+        annotations: CREATE_ONLY,
+      },
+      async (args) =>
+        run(() =>
+          this.calendar.createEvent(userId, args.workspace_id, {
+            calendarId: args.calendar_id,
+            title: args.title,
+            startAt: args.start,
+            endAt: args.end,
+            allDay: args.all_day,
+            description: args.description,
+            location: args.location,
+            reminders: args.reminders_minutes,
+            recurrence: toRecurrence(args.repeat),
+            busy: args.busy,
+          }),
+        ),
+    );
+
+    server.registerTool(
+      'update_event',
+      {
+        title: 'Cambiar evento',
+        description:
+          'Cambia un evento o bloque (título, hora, lugar, avisos, repetición). Si se repite, pasa occurrence_start (de list_events o get_day_agenda) ' +
+          'y scope: "this" (solo esa), "following" (esa y las siguientes) o "all" (toda la serie). No borra eventos.',
+        inputSchema: {
+          event_id: z.string().uuid(),
+          scope: z.enum(['this', 'following', 'all']).optional(),
+          occurrence_start: isoDate.optional(),
+          title: eventFields.title.optional(),
+          start: eventFields.start.optional(),
+          end: eventFields.end.optional(),
+          all_day: eventFields.all_day,
+          description: eventFields.description,
+          location: eventFields.location,
+          reminders_minutes: eventFields.reminders_minutes,
+          repeat: repeatInput.nullable().optional().describe('null = deja de repetirse'),
+          busy: eventFields.busy,
+        },
+        annotations: UPDATE,
+      },
+      async (args) =>
+        run(() =>
+          this.calendar.updateEvent(userId, args.event_id, {
+            title: args.title,
+            startAt: args.start,
+            endAt: args.end,
+            allDay: args.all_day,
+            description: args.description,
+            location: args.location,
+            reminders: args.reminders_minutes,
+            recurrence: toRecurrence(args.repeat),
+            busy: args.busy,
+            scope: args.scope,
+            occurrenceStart: args.occurrence_start,
+          }),
+        ),
+    );
+
+    server.registerTool(
+      'schedule_task',
+      {
+        title: 'Reservar tiempo para una tarea',
+        description:
+          'Crea un bloque de tiempo en el calendario ligado a una tarea (como "Reservar tiempo" en Google). Sin end, dura 1 hora. ' +
+          'Cuando la tarea se completa, el bloque se recorta a la hora real. Usa find_free_time para elegir el hueco.',
+        inputSchema: {
+          task_id: z.string().uuid(),
+          start: isoDate,
+          end: isoDate.optional(),
+          calendar_id: z.string().uuid().optional().describe('Por defecto el calendario personal'),
+        },
+        annotations: CREATE_ONLY,
+      },
+      async ({ task_id, start, end, calendar_id }) => run(() => this.calendar.scheduleTask(userId, task_id, start, end, calendar_id)),
     );
 
     return server;

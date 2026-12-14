@@ -8,10 +8,12 @@ import { WorkspacesModule } from '../workspaces/workspaces.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { TaskListsModule } from '../task-lists/task-lists.module';
 import { TasksModule } from '../tasks/tasks.module';
+import { CalendarModule } from '../calendar/calendar.module';
+import { McpCalendarService } from './mcp-calendar.service';
 
 @Module({
-  imports: [OAuthModule, WorkspacesModule, ProjectsModule, TaskListsModule, TasksModule],
+  imports: [OAuthModule, WorkspacesModule, ProjectsModule, TaskListsModule, TasksModule, CalendarModule],
   controllers: [McpController],
-  providers: [McpServerFactory, McpTasksService, McpWriteService],
+  providers: [McpServerFactory, McpTasksService, McpWriteService, McpCalendarService],
 })
 export class McpModule {}
