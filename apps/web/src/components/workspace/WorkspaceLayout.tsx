@@ -7,6 +7,9 @@ import { DESKTOP_QUERY, useMediaQuery } from '../../hooks/useMediaQuery';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import AppSidebar from '../sidebar/AppSidebar';
 import TaskDetailPanel from '../task-detail/TaskDetailPanel';
+import NotificationBell from '../notifications/NotificationBell';
+import { useSyncTimezone } from '../../hooks/useNotifications';
+import UndoToaster from '../common/UndoToaster';
 import { TASK_PARAM } from '../tasks/TaskRow';
 
 const COLLAPSED_KEY = 'dotask.sidebar.collapsed';
@@ -20,6 +23,7 @@ export default function WorkspaceLayout() {
   const [params, setParams] = useSearchParams();
   const openTaskId = params.get(TASK_PARAM);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  useSyncTimezone();
   const closeTask = () => {
     const next = new URLSearchParams(params);
     next.delete(TASK_PARAM);
@@ -78,9 +82,12 @@ export default function WorkspaceLayout() {
           </span>
           <WorkspaceSwitcher currentWorkspaceId={workspaceId} />
         </div>
-        <button type="button" onClick={logout} className="shrink-0 text-sm text-gray-500 hover:text-gray-700">
-          Cerrar sesión
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <NotificationBell />
+          <button type="button" onClick={logout} className="shrink-0 px-2 text-sm text-gray-500 hover:text-gray-700">
+            Cerrar sesión
+          </button>
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -127,6 +134,7 @@ export default function WorkspaceLayout() {
           </div>
         )}
       </div>
+      <UndoToaster />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 {
   "name": "dotask-desktop",
   "productName": "DoTask",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "DoTask para Windows: gestión de tareas personal y en equipo",
   "author": "DoTask (app-sprint.com)",
   "homepage": "https://dotaskweb.app-sprint.com",
@@ -24,15 +24,30 @@
       "output": "dist",
       "buildResources": "build"
     },
-    "files": ["main.js", "auth.js", "pages/**"],
+    "files": [
+      "main.js",
+      "auth.js",
+      "alerts.js",
+      "pages/**",
+      "assets/**"
+    ],
     "protocols": [
       {
         "name": "DoTask",
-        "schemes": ["dotask"]
+        "schemes": [
+          "dotask"
+        ]
       }
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "artifactName": "DoTask-Setup.${ext}"
     },

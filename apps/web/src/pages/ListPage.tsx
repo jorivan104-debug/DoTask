@@ -4,6 +4,7 @@ import { useDayContext } from '../hooks/useDayContext';
 import { useListTasks } from '../hooks/useSmartLists';
 import AddTaskBar from '../components/tasks/AddTaskBar';
 import TaskCollection from '../components/tasks/TaskCollection';
+import ArchivedBanner from '../components/archive/ArchivedBanner';
 
 /** Vista de una lista de tareas, con el mismo formato que las listas inteligentes. */
 export default function ListPage() {
@@ -12,6 +13,7 @@ export default function ListPage() {
   const listQ = useListTasks(workspaceId, listId, ctx);
 
   if (!workspaceId || !listId) return null;
+  const archivedAt = listQ.data?.list.project.archivedAt ?? null;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 md:px-8">
@@ -27,7 +29,11 @@ export default function ListPage() {
         <p className="text-sm text-amber-800">Esta lista no existe o fue eliminada.</p>
       ) : (
         <>
-          <AddTaskBar workspaceId={workspaceId} ctx={ctx} listId={listId} />
+          {archivedAt && listQ.data ? (
+            <ArchivedBanner workspaceId={workspaceId} projectId={listQ.data.list.project.id} archivedAt={archivedAt} />
+          ) : (
+            <AddTaskBar workspaceId={workspaceId} ctx={ctx} listId={listId} />
+          )}
           {listQ.isPending && <p className="mt-6 text-sm text-gray-500">Cargando tareas…</p>}
           {listQ.data && (
             <TaskCollection
@@ -35,6 +41,7 @@ export default function ListPage() {
               ctx={ctx}
               tasks={listQ.data.tasks}
               showList={false}
+              readOnly={!!archivedAt}
               emptyText="Aún no hay tareas en esta lista."
             />
           )}

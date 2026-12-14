@@ -1,7 +1,9 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, shell, session } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, net, powerMonitor, shell, session } = require('electron');
+const { notificationsUrl, pickNewAlerts, alertTarget, parseState } = require('./alerts');
 const {
   createPkcePair,
   loginUrl,
@@ -14,6 +16,19 @@ const {
 const APP_URL = process.env.DOTASK_APP_URL || 'https://dotaskweb.app-sprint.com';
 const API_URL = process.env.DOTASK_API_URL || 'https://api.app-sprint.com';
 const PROTOCOL = 'dotask';
+const SESSION_COOKIE = 'dotask_session';
+const POLL_MS = 60 * 1000;
+const ICON = path.join(__dirname, 'assets', 'icon.png');
+const TRAY_ICON = path.join(__dirname, 'assets', 'tray.png');
+/** Arrancada por Windows al iniciar sesión: empieza oculta en la bandeja. */
+const STARTED_HIDDEN = process.argv.includes('--hidden');
+
+/** @type {Tray | null} */
+let tray = null;
+/** true cuando el usuario eligió "Salir" (cerrar la ventana solo la oculta). */
+let quitting = false;
+let pollTimer = null;
+let trayHintShown = false;
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
@@ -43,32 +58,44 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    // Windows exige un AppUserModelID para mostrar notificaciones con el nombre de la app.
+    app.setAppUserModelId('com.appsprint.dotask');
     const ua = session.defaultSession.getUserAgent();
     session.defaultSession.setUserAgent(`${ua} DoTaskDesktop/${app.getVersion()}`);
-    createWindow();
+    createWindow({ show: !STARTED_HIDDEN });
+    createTray();
+    applyLoginItem(readState().openAtLogin);
+    startAlerts();
 
     // Arranque en frío desde un enlace dotask:// (Windows lo pasa en argv).
     const link = process.argv.find((arg) => arg.startsWith(`${PROTOCOL}://`));
     if (link) handleDeepLink(link);
   });
 
+  // DoTask sigue en la bandeja para seguir avisando; solo "Salir" la cierra.
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
+    if (!tray) app.quit(); // sin bandeja no hay forma de volver a abrirla
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
   });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else focusWindow();
   });
 }
 
-function createWindow() {
+function createWindow({ show = true } = {}) {
   mainWindow = new BrowserWindow({
+    show,
     width: 1280,
     height: 820,
     minWidth: 380,
     minHeight: 560,
     title: 'DoTask',
-    icon: path.join(__dirname, 'build', 'icon.png'),
+    icon: ICON,
     autoHideMenuBar: true,
     backgroundColor: '#ffffff',
     webPreferences: {
@@ -104,6 +131,22 @@ function createWindow() {
     });
   });
 
+  // Cerrar la ventana la oculta en la bandeja (las alertas siguen llegando).
+  mainWindow.on('close', (event) => {
+    if (quitting || !tray) return;
+    event.preventDefault();
+    mainWindow.hide();
+    if (!trayHintShown && Notification.isSupported()) {
+      trayHintShown = true;
+      new Notification({
+        title: 'DoTask sigue activo',
+        body: 'Te avisará de tus tareas desde la bandeja del sistema. Para cerrarlo del todo: clic derecho en el ícono → Salir.',
+        icon: ICON,
+        silent: true,
+      }).show();
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -137,8 +180,131 @@ function handleDeepLink(link) {
 }
 
 function focusWindow() {
-  if (!mainWindow) return;
+  if (!mainWindow) createWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
 }
+
+// --- Bandeja del sistema e inicio con Windows ---
+
+function createTray() {
+  try {
+    tray = new Tray(TRAY_ICON);
+  } catch {
+    tray = null; // sin bandeja (algunos escritorios Linux): la app se comporta como antes
+    return;
+  }
+  tray.setToolTip('DoTask');
+  tray.on('click', focusWindow);
+  refreshTrayMenu();
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const { openAtLogin } = readState();
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Abrir DoTask', click: focusWindow },
+      { label: 'Mi día', click: () => openInApp('/') },
+      { type: 'separator' },
+      {
+        label: 'Iniciar con Windows',
+        type: 'checkbox',
+        checked: openAtLogin,
+        click: (item) => {
+          writeState({ openAtLogin: item.checked });
+          applyLoginItem(item.checked);
+        },
+      },
+      { label: 'Buscar alertas ahora', click: () => void pollAlerts() },
+      { type: 'separator' },
+      {
+        label: 'Salir',
+        click: () => {
+          quitting = true;
+          app.quit();
+        },
+      },
+    ]),
+  );
+}
+
+/** Con "Iniciar con Windows" la app arranca oculta al encender el equipo y da el resumen de la mañana. */
+function applyLoginItem(enabled) {
+  if (!app.isPackaged) return; // en desarrollo no se registra
+  app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] });
+}
+
+// --- Alertas: notificaciones nativas a partir de la bandeja de DoTask ---
+
+function statePath() {
+  return path.join(app.getPath('userData'), 'alerts.json');
+}
+
+function readState() {
+  try {
+    return parseState(fs.readFileSync(statePath(), 'utf8'));
+  } catch {
+    return parseState('');
+  }
+}
+
+function writeState(patch) {
+  const next = { ...readState(), ...patch };
+  try {
+    fs.writeFileSync(statePath(), JSON.stringify(next));
+  } catch {
+    // sin disco: se vuelve a calcular en el próximo arranque
+  }
+  return next;
+}
+
+function startAlerts() {
+  void pollAlerts();
+  pollTimer = setInterval(() => void pollAlerts(), POLL_MS);
+  // Al volver de suspensión revisa enseguida (p. ej. al abrir el portátil por la mañana).
+  powerMonitor.on('resume', () => setTimeout(() => void pollAlerts(), 5000));
+  powerMonitor.on('unlock-screen', () => void pollAlerts());
+}
+
+let polling = false;
+
+async function pollAlerts() {
+  if (polling) return;
+  polling = true;
+  try {
+    const [cookie] = await session.defaultSession.cookies.get({ url: API_URL, name: SESSION_COOKIE });
+    if (!cookie) return; // aún sin iniciar sesión
+    const { lastSeen } = readState();
+    const res = await net.fetch(notificationsUrl(API_URL, lastSeen), {
+      headers: { Cookie: `${SESSION_COOKIE}=${cookie.value}`, Accept: 'application/json' },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const picked = pickNewAlerts(data.items ?? [], lastSeen);
+    writeState({ lastSeen: picked.lastSeen });
+    if (tray) tray.setToolTip(data.unread ? `DoTask · ${data.unread} alertas sin leer` : 'DoTask');
+    for (const alert of picked.show) showAlert(alert);
+  } catch {
+    // sin conexión: se reintenta en el siguiente minuto
+  } finally {
+    polling = false;
+  }
+}
+
+function showAlert(alert) {
+  if (!Notification.isSupported()) return;
+  const notification = new Notification({ title: alert.title, body: alert.body, icon: ICON });
+  notification.on('click', () => openInApp(alert.url));
+  notification.show();
+}
+
+function openInApp(appPath) {
+  focusWindow();
+  mainWindow?.loadURL(alertTarget(APP_URL, appPath));
+}
+
+app.on('will-quit', () => {
+  if (pollTimer) clearInterval(pollTimer);
+});

@@ -10,7 +10,7 @@ import type { Recurrence, Weekday } from '@dotask/shared';
 const WEEKDAYS: Weekday[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const DAY_MS = 86_400_000;
 
-interface LocalParts {
+export interface LocalParts {
   year: number;
   month: number; // 1-12
   day: number;
@@ -19,7 +19,7 @@ interface LocalParts {
   second: number;
 }
 
-function localParts(date: Date, timeZone: string): LocalParts {
+export function localParts(date: Date, timeZone: string): LocalParts {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
@@ -48,7 +48,7 @@ function offsetAt(instant: number, timeZone: string): number {
 }
 
 /** Instante UTC de una hora local en la zona (resuelve el desfase en dos pasos por el cambio de horario). */
-function fromLocal(p: LocalParts, timeZone: string): Date {
+export function fromLocal(p: LocalParts, timeZone: string): Date {
   const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
   let instant = asUtc - offsetAt(asUtc, timeZone);
   const corrected = asUtc - offsetAt(instant, timeZone);
@@ -141,4 +141,12 @@ export function nextOccurrence(task: RecurringTask, now = new Date()): NextOccur
     remindAt: shift(task.remindAt),
     recurrence,
   };
+}
+
+/** Día local (AAAA-MM-DD) y los instantes de inicio y fin de ese día en la zona horaria. */
+export function localDayBounds(now: Date, timeZone: string) {
+  const p = localParts(now, timeZone);
+  const start = fromLocal({ ...p, hour: 0, minute: 0, second: 0 }, timeZone);
+  const next = normalize({ ...p, day: p.day + 1, hour: 0, minute: 0, second: 0 });
+  return { day: toLocalDay(p), hour: p.hour, start, end: fromLocal(next, timeZone) };
 }

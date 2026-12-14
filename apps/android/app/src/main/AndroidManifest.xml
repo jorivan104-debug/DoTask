@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: permiso para mostrar las notificaciones de DoTask (recordatorios, vencidas, resumen). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android 11+: poder encontrar un navegador compatible con TWA / Custom Tabs. -->
     <queries>
@@ -54,5 +56,27 @@
                     android:host="${hostName}" />
             </intent-filter>
         </activity>
+
+        <!--
+          Delegación de notificaciones: las notificaciones push de la web se muestran como
+          notificaciones de la app DoTask (no de Chrome) y usan su permiso de Android.
+        -->
+        <service
+            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
+            android:enabled="true"
+            android:exported="true">
+            <meta-data
+                android:name="android.support.customtabs.trusted.SMALL_ICON"
+                android:resource="@mipmap/ic_launcher" />
+            <intent-filter>
+                <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <!-- Pide el permiso de notificaciones de Android cuando la web lo solicita. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
+            android:exported="false" />
     </application>
 </manifest>

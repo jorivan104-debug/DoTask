@@ -1,22 +1,33 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { FolderOpen } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Archive, FolderOpen, ListTodo, Trash2 } from 'lucide-react';
 import { useProject, useUpdateProject } from '../hooks/useWorkspaceResources';
 import { useNavigation } from '../hooks/useSmartLists';
+import { useProjectLifecycle, useProjectLists } from '../hooks/useArchive';
+import { archivePath, listPath } from '../lib/workspacePaths';
 import ProjectListsSection from '../components/project/ProjectListsSection';
 import ProjectLinksSection from '../components/project/ProjectLinksSection';
+import ActionMenu from '../components/common/ActionMenu';
+import ArchiveProjectDialog from '../components/archive/ArchiveProjectDialog';
+import ArchivedBanner from '../components/archive/ArchivedBanner';
+import { showUndo } from '../lib/undo';
 
-/** Proyecto: nombre, descripción, listas y enlaces. */
+/** Proyecto: nombre, descripción, listas y enlaces. Archivado, se ve en modo solo lectura. */
 export default function ProjectDetailPage() {
   const { workspaceId, projectId } = useParams<{ workspaceId: string; projectId: string }>();
   const projectQ = useProject(workspaceId, projectId);
   const navQ = useNavigation(workspaceId);
   const updateProject = useUpdateProject(workspaceId, projectId);
+  const lifecycle = useProjectLifecycle(workspaceId);
   const [desc, setDesc] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
+  const navigate = useNavigate();
 
   const project = projectQ.data;
+  const archived = !!project?.archivedAt;
   const lists = navQ.data?.find((p) => p.id === projectId)?.lists ?? [];
+  const archivedListsQ = useProjectLists(workspaceId, projectId, archived);
 
   if (!workspaceId || !projectId) return null;
   if (projectQ.isPending) return <p className="p-8 text-sm text-gray-500">Cargando proyecto…</p>;
@@ -34,8 +45,60 @@ export default function ProjectDetailPage() {
     setDesc(null);
   };
 
+  if (archived) {
+    // Solo un proyecto archivado se puede eliminar: así nadie borra uno activo de un clic.
+    const archivedActions = [
+      {
+        label: 'Eliminar proyecto',
+        icon: Trash2,
+        danger: true,
+        confirm: `¿Eliminar «${project.name}» para siempre con todas sus listas y tareas? No se puede deshacer.`,
+        onSelect: async () => {
+          await lifecycle.remove.mutateAsync(project.id);
+          navigate(archivePath(workspaceId));
+          showUndo(`«${project.name}» se eliminó`);
+        },
+      },
+    ];
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-6 md:px-8">
+        <ArchivedBanner workspaceId={workspaceId} projectId={projectId} archivedAt={project.archivedAt!} by={project.archivedBy?.displayName} />
+        <header className="mt-4 flex items-center gap-3">
+          <Archive className="h-7 w-7 shrink-0 text-gray-400" aria-hidden />
+          <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold text-gray-700">{project.name}</h1>
+          <ActionMenu label={`Acciones del proyecto ${project.name}`} items={archivedActions} />
+        </header>
+        {project.description && <p className="mt-4 whitespace-pre-wrap text-sm text-gray-600">{project.description}</p>}
+        <section className="mt-8">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Listas (solo lectura)</h2>
+          <ul className="space-y-1.5">
+            {(archivedListsQ.data ?? []).map((l) => (
+              <li key={l.id}>
+                <Link to={listPath(workspaceId, l.id)} className="flex items-center gap-3 rounded-md bg-white px-3 py-2 text-sm text-gray-700 ring-1 ring-gray-200 hover:text-blue-700">
+                  <ListTodo className="h-[18px] w-[18px] text-gray-400" aria-hidden />
+                  {l.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    );
+  }
+
+  const projectActions = [{ label: 'Archivar proyecto', icon: Archive, onSelect: () => setArchiving(true) }];
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 md:px-8">
+      {archiving && (
+        <ArchiveProjectDialog
+          workspaceId={workspaceId}
+          projectId={projectId}
+          projectName={project.name}
+          onClose={() => setArchiving(false)}
+          onArchived={() => navigate(archivePath(workspaceId))}
+        />
+      )}
       <header className="flex items-center gap-3">
         <FolderOpen className="h-7 w-7 shrink-0 text-blue-500" aria-hidden />
         <input
@@ -46,6 +109,7 @@ export default function ProjectDetailPage() {
           aria-label="Nombre del proyecto"
           className="min-w-0 flex-1 rounded-md bg-transparent px-1 text-2xl font-semibold text-gray-900 hover:bg-white focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
+        <ActionMenu label={`Acciones del proyecto ${project.name}`} items={projectActions} />
       </header>
 
       <section className="mt-6">

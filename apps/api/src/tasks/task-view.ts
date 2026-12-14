@@ -7,6 +7,15 @@ const USER_SELECT = { id: true, displayName: true } as const;
 export const toDbDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const fromDbDay = (date: Date) => date.toISOString().slice(0, 10);
 
+/**
+ * Tareas «activas»: ni archivadas ni dentro de un proyecto archivado. Todas las vistas
+ * de trabajo (listas inteligentes, contadores, sugerencias, avisos, conector) lo usan.
+ */
+export const activeTasksIn = (workspaceId?: string): Prisma.TaskWhereInput => ({
+  archivedAt: null,
+  list: { project: { archivedAt: null, ...(workspaceId ? { workspaceId } : {}) } },
+});
+
 /** Lo necesario para pintar una fila de tarea en cualquier vista. */
 export const taskSummarySelect = (userId: string) =>
   ({
@@ -20,6 +29,8 @@ export const taskSummarySelect = (userId: string) =>
     remindAt: true,
     recurrence: true,
     completedAt: true,
+    archivedAt: true,
+    archiveReason: true,
     createdAt: true,
     assignee: { select: USER_SELECT },
     myDayEntries: { where: { userId }, select: { day: true } },
@@ -42,6 +53,9 @@ export interface TaskSummaryDto {
   remindAt: Date | null;
   isRecurring: boolean;
   completedAt: Date | null;
+  /** Archivada o cancelada (solo aparece en «Archivo»). */
+  archivedAt: Date | null;
+  archiveReason: string | null;
   createdAt: Date;
   assignee: { id: string; displayName: string } | null;
   /** La tarea está en "Mi día" del usuario hoy. */
@@ -68,6 +82,8 @@ export function toTaskSummary(t: SummaryRow, day: string): TaskSummaryDto {
     remindAt: t.remindAt,
     isRecurring: t.recurrence !== null,
     completedAt: t.completedAt,
+    archivedAt: t.archivedAt,
+    archiveReason: t.archiveReason,
     createdAt: t.createdAt,
     assignee: t.assignee,
     inMyDay: entryDay === day,
@@ -93,7 +109,9 @@ export const taskDetailInclude = (userId: string) =>
     categories: { select: { category: { select: { id: true, name: true, color: true } } } },
     linkedResources: { orderBy: { createdAt: 'asc' } },
     myDayEntries: { where: { userId }, select: { day: true } },
-    list: { select: { id: true, name: true, project: { select: { id: true, name: true, workspaceId: true } } } },
+    list: {
+      select: { id: true, name: true, project: { select: { id: true, name: true, workspaceId: true, archivedAt: true } } },
+    },
   }) satisfies Prisma.TaskInclude;
 
 type DetailRow = Prisma.TaskGetPayload<{ include: ReturnType<typeof taskDetailInclude> }>;
@@ -111,6 +129,7 @@ export function toTaskDetail(t: DetailRow) {
       projectName: list.project.name,
       listId: list.id,
       listName: list.name,
+      projectArchived: list.project.archivedAt !== null,
     },
   };
 }

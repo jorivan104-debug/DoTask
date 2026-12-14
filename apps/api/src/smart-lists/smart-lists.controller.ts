@@ -37,6 +37,16 @@ export class SmartListsController {
     return this.service.navigation(wid);
   }
 
+  @Get('archive')
+  async archive(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Query(new ZodValidationPipe(dayContextSchema)) ctx: DayContext,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.archive(wid, user.id, ctx);
+  }
+
   // Debe declararse antes de `smart/:kind`.
   @Get('smart/counts')
   async counts(

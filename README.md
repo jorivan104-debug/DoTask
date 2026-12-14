@@ -31,7 +31,8 @@ DoTask/
 
 - **Barra lateral estilo Microsoft To Do**: listas inteligentes con contadores (Mi día, Importante, Planeado, Asignado a mí, Tareas), proyectos plegables con sus listas, búsqueda, creación rápida de proyectos y listas, y panel deslizable en el celular.
 - **Mi día**: lista personal que se reinicia cada día, con panel de **Sugerencias** (pendientes de días anteriores, vencidas, para hoy, próximos 7 días, importantes).
-- **Notificaciones push** en celular y computador (Web Push): recordatorios y avisos de tareas vencidas. Requiere `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en el API (ver [docs/DEPLOY-DOKPLOY.md](docs/DEPLOY-DOKPLOY.md)).
+- **Alertas en todos los dispositivos**: recordatorios, tareas vencidas y un **resumen de la mañana** (por defecto a las 7:00 en la zona horaria del usuario). Se guardan en una bandeja (campana del encabezado) y llegan por Web Push al celular y al navegador. La app de Windows las muestra como notificaciones nativas, sigue en la bandeja del sistema al cerrar la ventana y puede iniciar con Windows. Las claves VAPID se generan solas si no se definen.
+- **Archivar proyectos**: con confirmación de seguridad (hay que escribir el nombre). El proyecto y sus tareas quedan archivados (no completados), dejan de verse y avisar, y se pueden reactivar desde «Proyectos archivados». Solo un proyecto archivado puede eliminarse por API.
 - **Panel de detalle de la tarea** como en To Do: pasos, Mi día, recordatorio, vencimiento, inicio, repetición, estado, responsable, categorías, archivos de Google Drive, chats de Claude y nota.
 - **Conector MCP** para que Claude revise, cree, edite y complete tareas.
 
@@ -91,6 +92,14 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - Toda entrada se valida con los esquemas Zod de `packages/shared` (campos desconocidos → 400).
 - Cada ruta comprueba la membresía del espacio y que el proyecto, la lista o la tarea pertenezcan a ese espacio.
 - `helmet`, límite de 120 peticiones/min por cliente y 5/min en `invitations/accept` y `dev-login`.
+
+## Archivar, cancelar y eliminar
+
+- **Tareas**: menú «⋯» en cada fila y en el panel de detalle → *Archivar*, *Cancelar tarea* o *Eliminar* (con confirmación). Archivar y cancelar muestran «Deshacer».
+- **Proyectos**: menú «⋯» junto al nombre → *Archivar proyecto* (oculta el proyecto con todas sus listas) o *Eliminar proyecto*.
+- **Archivo** (`/workspaces/:id/archivo`, enlace al final de la barra lateral): proyectos archivados y tareas archivadas o canceladas, con filtros, *Restaurar* y *Eliminar*.
+- Lo archivado no aparece en listas, Mi día, sugerencias, contadores, avisos push ni en el conector de Claude. Columnas `archived_at` en `projects` y `archived_at` + `archive_reason` (`archived` | `cancelled`) en `tasks`; migración `20261125120000_archivar` (aditiva).
+- API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `POST …/projects/:id/archive`, `POST …/projects/:id/restore`, `GET …/archive`. Conector MCP: `archive_task` y `restore_task`.
 
 ## Conector de Claude (MCP)
 

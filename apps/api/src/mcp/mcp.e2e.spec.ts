@@ -215,11 +215,17 @@ describe('Conector MCP (e2e)', () => {
         'toggle_step',
         'add_to_my_day',
         'link_task_to_chat',
+        'delete_task',
+        'delete_project',
       ]),
     );
     expect(names).not.toContain('create_milestone');
-    // Ninguna herramienta borra.
-    expect(tools.body.result.tools.every((t: { annotations?: { destructiveHint?: boolean } }) => !t.annotations?.destructiveHint)).toBe(true);
+    // Solo las dos herramientas de borrado se marcan como destructivas.
+    const destructive = tools.body.result.tools
+      .filter((t: { annotations?: { destructiveHint?: boolean } }) => t.annotations?.destructiveHint)
+      .map((t: { name: string }) => t.name)
+      .sort();
+    expect(destructive).toEqual(['delete_project', 'delete_task']);
     const createTask = tools.body.result.tools.find((t: { name: string }) => t.name === 'create_task');
     expect(createTask.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
 
@@ -238,7 +244,9 @@ describe('Conector MCP (e2e)', () => {
     expect(prisma.task.create).not.toHaveBeenCalled();
 
     // Lista accesible: se crea con el usuario como responsable.
-    prisma.taskList.findFirst.mockResolvedValueOnce({ id: LIST_ID, project: { workspaceId: 'ws-1' } });
+    prisma.taskList.findFirst
+      .mockResolvedValueOnce({ id: LIST_ID, project: { workspaceId: 'ws-1' } })
+      .mockResolvedValueOnce({ id: LIST_ID, project: { archivedAt: null } });
     prisma.task.findFirst.mockResolvedValueOnce({
       id: TASK_ID,
       title: 'Preparar informe',

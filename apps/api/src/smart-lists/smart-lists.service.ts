@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { DayContext, SmartListKind } from '@dotask/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { taskSummarySelect, toDbDay, toTaskSummary, type TaskSummaryDto } from '../tasks/task-view';
+import { activeTasksIn, taskSummarySelect, toDbDay, toTaskSummary, type TaskSummaryDto } from '../tasks/task-view';
 
 export { toDbDay } from '../tasks/task-view';
 
@@ -30,8 +30,9 @@ type Row = Prisma.TaskGetPayload<{ select: ReturnType<typeof taskSummarySelect> 
 export class SmartListsService {
   constructor(private prisma: PrismaService) {}
 
+  /** Tareas activas del espacio (sin archivadas ni de proyectos archivados). */
   private inWorkspace(workspaceId: string): Prisma.TaskWhereInput {
-    return { list: { project: { workspaceId } } };
+    return activeTasksIn(workspaceId);
   }
 
   whereFor(kind: SmartListKind, userId: string, ctx: DayContext): Prisma.TaskWhereInput {
@@ -67,11 +68,12 @@ export class SmartListsService {
   async listTasks(workspaceId: string, listId: string, userId: string, ctx: DayContext) {
     const list = await this.prisma.taskList.findFirst({
       where: { id: listId, project: { workspaceId } },
-      select: { id: true, name: true, project: { select: { id: true, name: true } } },
+      select: { id: true, name: true, project: { select: { id: true, name: true, archivedAt: true } } },
     });
     if (!list) throw new NotFoundException('TaskList not found');
+    // Las tareas archivadas no salen en la lista: se consultan en «Archivo».
     const tasks = await this.prisma.task.findMany({
-      where: { listId },
+      where: { listId, archivedAt: null },
       select: taskSummarySelect(userId),
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       take: 1000,
@@ -167,7 +169,7 @@ export class SmartListsService {
   /** Proyectos con sus listas y el número de tareas pendientes de cada lista. */
   async navigation(workspaceId: string) {
     const projects = await this.prisma.project.findMany({
-      where: { workspaceId },
+      where: { workspaceId, archivedAt: null },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       select: {
         id: true,
@@ -177,7 +179,7 @@ export class SmartListsService {
           select: {
             id: true,
             name: true,
-            _count: { select: { tasks: { where: { status: OPEN_STATUS } } } },
+            _count: { select: { tasks: { where: { status: OPEN_STATUS, archivedAt: null } } } },
           },
         },
       },
@@ -189,8 +191,50 @@ export class SmartListsService {
     }));
   }
 
+  /**
+   * «Archivo» del espacio: proyectos archivados (con cuántas listas y tareas tienen)
+   * y tareas archivadas o canceladas una a una, lo más reciente primero.
+   */
+  async archive(workspaceId: string, userId: string, ctx: DayContext) {
+    const [projects, tasks] = await Promise.all([
+      this.prisma.project.findMany({
+        where: { workspaceId, archivedAt: { not: null } },
+        orderBy: { archivedAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          archivedAt: true,
+          // Tareas del proyecto, sin las que ya se habían archivado una a una.
+          taskLists: { select: { _count: { select: { tasks: { where: { OR: [{ archivedAt: null }, { archiveReason: 'project' }] } } } } } },
+          _count: { select: { taskLists: true } },
+        },
+        take: 200,
+      }),
+      this.prisma.task.findMany({
+        // Las archivadas junto con su proyecto se ven dentro del proyecto, no aquí.
+          where: { archivedAt: { not: null }, archiveReason: { in: ['archived', 'cancelled'] }, list: { project: { workspaceId, archivedAt: null } } },
+        orderBy: { archivedAt: 'desc' },
+        select: taskSummarySelect(userId),
+        take: 500,
+      }),
+    ]);
+    return {
+      projects: projects.map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        archivedAt: p.archivedAt,
+        listCount: p._count.taskLists,
+        taskCount: p.taskLists.reduce((sum, l) => sum + l._count.tasks, 0),
+      })),
+      tasks: tasks.map((t) => toTaskSummary(t, ctx.day)),
+    };
+  }
+
   private async assertTaskInWorkspace(workspaceId: string, taskId: string) {
     const task = await this.prisma.task.findFirst({
+      // Las tareas archivadas no se pueden planear en Mi día.
       where: { id: taskId, ...this.inWorkspace(workspaceId) },
       select: { id: true },
     });

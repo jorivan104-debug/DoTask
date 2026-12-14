@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type {
+  ArchiveReason,
   CreateLinkedResourceInput,
   CreateTaskInput,
   Recurrence,
@@ -11,6 +12,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { nextOccurrence } from './recurrence';
 import { taskDetailInclude, toTaskDetail } from './task-view';
+
+export const ARCHIVED_TASK_MESSAGE = 'La tarea es de un proyecto archivado. Reactiva el proyecto para editarla.';
 
 /** Quién origina el cambio (auditoría: la app o el conector de Claude). */
 export type ChangeSource = 'user' | 'claude';
@@ -37,11 +40,14 @@ export class TasksService {
     private workspaces: WorkspacesService,
   ) {}
 
+  /** Para escrituras: la tarea debe ser del espacio y no estar archivada (solo lectura). */
   async findInWorkspaceOrFail(id: string, workspaceId: string) {
     const task = await this.prisma.task.findFirst({
       where: { id, list: { project: { workspaceId } } },
     });
     if (!task) throw new NotFoundException('Task not found');
+    // Solo las archivadas con su proyecto son de solo lectura; las archivadas una a una se restauran.
+    if (task.archiveReason === 'project') throw new ConflictException(ARCHIVED_TASK_MESSAGE);
     return task;
   }
 
@@ -55,6 +61,8 @@ export class TasksService {
   }
 
   async create(listId: string, workspaceId: string, data: CreateTaskInput, source: ChangeSource = 'user') {
+    // Cubre también al conector de Claude: no se crean tareas en proyectos archivados.
+    await this.workspaces.assertListInWorkspace(listId, workspaceId);
     await this.assertRelations(workspaceId, data);
     const maxOrder = await this.prisma.task.aggregate({
       where: { listId },
@@ -186,6 +194,28 @@ export class TasksService {
     await this.prisma.task.delete({ where: { id } });
   }
 
+  /**
+   * Archiva (o cancela) una tarea: sale de todas las vistas y de los avisos, pero
+   * conserva pasos, notas y enlaces para poder restaurarla desde «Archivo».
+   */
+  async archive(id: string, workspaceId: string, reason: ArchiveReason, source: ChangeSource = 'user') {
+    await this.findInWorkspaceOrFail(id, workspaceId);
+    await this.prisma.task.update({
+      where: { id },
+      data: { archivedAt: new Date(), archiveReason: reason, source },
+    });
+    return { id, archived: true, reason };
+  }
+
+  async restore(id: string, workspaceId: string, source: ChangeSource = 'user') {
+    await this.findInWorkspaceOrFail(id, workspaceId);
+    await this.prisma.task.update({
+      where: { id },
+      data: { archivedAt: null, archiveReason: null, source },
+    });
+    return { id, archived: false };
+  }
+
   // --- Pasos ---
 
   async addStep(taskId: string, workspaceId: string, title: string) {
@@ -252,8 +282,10 @@ export class TasksService {
   private async findStepOrFail(taskId: string, stepId: string, workspaceId: string) {
     const step = await this.prisma.taskStep.findFirst({
       where: { id: stepId, taskId, task: { list: { project: { workspaceId } } } },
+      include: { task: { select: { archiveReason: true } } },
     });
     if (!step) throw new NotFoundException('Step not found');
+    if (step.task.archiveReason === 'project') throw new ConflictException(ARCHIVED_TASK_MESSAGE);
     return step;
   }
 

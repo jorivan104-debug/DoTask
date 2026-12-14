@@ -31,9 +31,11 @@ export class TaskListsController {
     private projects: ProjectsService,
   ) {}
 
-  private async assertAccess(wid: string, pid: string, userId: string) {
+  /** `write`: además, el proyecto debe estar activo (no se cambian listas de proyectos archivados). */
+  private async assertAccess(wid: string, pid: string, userId: string, write = true) {
     await this.workspaces.assertMembership(wid, userId);
-    await this.projects.findOneOrFail(pid, wid);
+    if (write) await this.projects.findActiveOrFail(pid, wid);
+    else await this.projects.findOneOrFail(pid, wid);
   }
 
   @Get()
@@ -42,7 +44,7 @@ export class TaskListsController {
     @Param('pid', ParseUUIDPipe) pid: string,
     @CurrentUser() user: AuthUser,
   ) {
-    await this.assertAccess(wid, pid, user.id);
+    await this.assertAccess(wid, pid, user.id, false);
     return this.service.findByProject(pid);
   }
 
