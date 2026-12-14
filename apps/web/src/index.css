@@ -121,3 +121,49 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* Calendario (FullCalendar): bloques de tarea con borde punteado y hechos tachados. */
+.dt-calendar .fc {
+  --fc-border-color: var(--color-line);
+  --fc-today-bg-color: var(--color-brand-soft);
+  --fc-now-indicator-color: var(--color-coral);
+  --fc-button-bg-color: var(--color-surface);
+  --fc-button-text-color: var(--color-ink);
+  --fc-button-border-color: var(--color-line);
+  --fc-button-hover-bg-color: var(--color-canvas);
+  --fc-button-hover-border-color: var(--color-line-strong);
+  --fc-button-active-bg-color: var(--color-brand-soft);
+  --fc-button-active-border-color: var(--color-brand);
+  font-size: 0.85rem;
+}
+.dt-calendar .fc .fc-button-primary:not(:disabled).fc-button-active {
+  color: var(--color-brand-strong);
+}
+.dt-calendar .fc .fc-toolbar-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.dt-calendar .fc .fc-toolbar-title::first-letter {
+  text-transform: uppercase;
+}
+/* Como en Google: en las vistas por horas el día de hoy no se tiñe entero. */
+.dt-calendar .fc .fc-timegrid-col.fc-day-today {
+  background: transparent;
+}
+.dt-calendar .fc .fc-col-header-cell.fc-day-today {
+  color: var(--color-brand);
+}
+.dt-calendar .fc .fc-toolbar {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.dt-calendar .dt-block {
+  border-style: dashed !important;
+  border-width: 1.5px !important;
+}
+.dt-calendar .dt-done {
+  opacity: 0.6;
+}
+.dt-calendar .dt-due {
+  border-style: dotted !important;
+}

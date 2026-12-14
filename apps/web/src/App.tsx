@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -23,6 +24,9 @@ import ProjectDetailPage from './pages/ProjectDetailPage';
 import SmartListPage from './pages/SmartListPage';
 import { SMART_LISTS } from './lib/smartLists';
 import { playSound } from './lib/sounds';
+
+// El calendario trae FullCalendar: se carga solo al abrirlo.
+const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 
 const queryClient = new QueryClient({
   // Una acción que falla suena `error` (las cargas en segundo plano no suenan: son consultas).
@@ -119,6 +123,14 @@ export default function App() {
               <Route path="p/:projectId" element={<ProjectDetailPage />} />
               <Route path="l/:listId" element={<ListPage />} />
               <Route path="archivo" element={<ArchivePage />} />
+              <Route
+                path="calendario"
+                element={
+                  <Suspense fallback={<p className="p-8 text-sm text-gray-500">Cargando calendario…</p>}>
+                    <CalendarPage />
+                  </Suspense>
+                }
+              />
               <Route path="archivados" element={<Navigate to="../archivo" replace />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

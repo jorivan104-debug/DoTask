@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { blockUsage, DUE_TASKS_CALENDAR, formatMinutes, toCalendarItems, type CalendarRangeDto } from '../calendarEvents';
+
+const data: CalendarRangeDto = {
+  calendars: [
+    { id: 'me', name: 'Mi calendario', color: 'blue', ownerUserId: 'u1', personal: true },
+    { id: 'ws', name: 'Equipo', color: 'green', ownerUserId: null, personal: false },
+  ],
+  events: [
+    {
+      id: 'e1', calendarId: 'ws', title: 'Reunión', description: null, location: null,
+      startAt: '2026-12-14T14:00:00Z', endAt: '2026-12-14T15:00:00Z', originalEndAt: null,
+      allDay: false, color: null, busy: true, reminders: [], taskId: null, source: 'user', task: null,
+    },
+    {
+      id: 'b1', calendarId: 'me', title: 'Revisar propuesta', description: null, location: null,
+      startAt: '2026-12-14T15:00:00Z', endAt: '2026-12-14T16:00:00Z', originalEndAt: null,
+      allDay: false, color: null, busy: true, reminders: [], taskId: 't1', source: 'user',
+      task: { id: 't1', title: 'Revisar propuesta', status: 'completed', completedAt: '2026-12-14T15:40:00Z', list: { id: 'l1', name: 'Trabajo' } },
+    },
+  ],
+  tasks: [{ id: 't2', title: 'Pagar dominio', status: 'not_started', dueAt: '2026-12-15T04:59:00Z', importance: 'normal', list: { id: 'l1', name: 'Trabajo' } }],
+};
+
+describe('toCalendarItems', () => {
+  it('distingue eventos, bloques de tarea y tareas con vencimiento', () => {
+    const items = toCalendarItems(data);
+    expect(items.map((i) => i.extendedProps.kind)).toEqual(['event', 'block', 'due-task']);
+  });
+
+  it('un evento usa el color de su calendario', () => {
+    const [event] = toCalendarItems(data);
+    expect(event.backgroundColor).toBe('#dcfce7');
+  });
+
+  it('un bloque de tarea completada se marca como hecho', () => {
+    const block = toCalendarItems(data)[1];
+    expect(block.classNames).toEqual(['dt-block', 'dt-done']);
+    expect(block.extendedProps).toMatchObject({ taskId: 't1', completed: true });
+  });
+
+  it('las tareas con vencimiento van en «Todo el día» y no se arrastran', () => {
+    const due = toCalendarItems(data)[2];
+    expect(due).toMatchObject({ id: 'task-t2', allDay: true, editable: false });
+  });
+
+  it('oculta los calendarios desmarcados y las tareas con vencimiento si se piden ocultas', () => {
+    const items = toCalendarItems(data, new Set(['ws', DUE_TASKS_CALENDAR]));
+    expect(items.map((i) => i.id)).toEqual(['b1']);
+  });
+});
+
+describe('blockUsage', () => {
+  it('compara lo planeado con lo usado en un bloque recortado', () => {
+    const usage = blockUsage({ startAt: '2026-12-14T14:00:00Z', endAt: '2026-12-14T15:20:00Z', originalEndAt: '2026-12-14T16:00:00Z' });
+    expect(usage).toEqual({ planned: 120, used: 80 });
+    expect(`planeado ${formatMinutes(usage.planned)} · usado ${formatMinutes(usage.used)}`).toBe('planeado 2 h · usado 1 h 20 min');
+  });
+});
+
+describe('shortcutFor', () => {
+  it('usa los atajos de Google Calendar', async () => {
+    const { shortcutFor } = await import('../calendarEvents');
+    expect(shortcutFor('t')).toEqual({ type: 'today' });
+    expect(shortcutFor('W')).toEqual({ type: 'view', view: 'timeGridWeek' });
+    expect(shortcutFor('x')).toEqual({ type: 'view', view: 'timeGridFourDay' });
+    expect(shortcutFor('j')).toEqual({ type: 'next' });
+    expect(shortcutFor('k')).toEqual({ type: 'prev' });
+    expect(shortcutFor('z')).toBeNull();
+  });
+});

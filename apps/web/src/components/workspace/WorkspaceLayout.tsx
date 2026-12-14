@@ -79,7 +79,7 @@ export default function WorkspaceLayout() {
             {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
           </button>
           <Link to="/" className="shrink-0 hover:opacity-80" aria-label="DoTask, inicio">
-            <Logo size={28} />
+            <Logo size={28} compact />
           </Link>
           <span className="text-gray-300" aria-hidden>
             /

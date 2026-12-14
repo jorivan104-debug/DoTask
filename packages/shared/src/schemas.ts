@@ -278,3 +278,61 @@ export type RemovePushSubscriptionInput = z.infer<typeof removePushSubscriptionS
 export type MarkNotificationsReadInput = z.infer<typeof markNotificationsReadSchema>;
 export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
+
+// --- Calendario (fase 7.2) ---
+
+const MAX_RANGE_DAYS = 62;
+
+export const createCalendarSchema = z
+  .object({ name: z.string().trim().min(1).max(100), color: categoryColorSchema.default('blue') })
+  .strict();
+
+const eventFields = {
+  calendarId: z.string().uuid(),
+  title: z.string().trim().min(1).max(500),
+  description: z.string().max(10000).nullable().optional(),
+  location: z.string().max(500).nullable().optional(),
+  startAt: isoDate,
+  endAt: isoDate,
+  allDay: z.boolean().default(false),
+  timezone: timezone.nullable().optional(),
+  color: categoryColorSchema.nullable().optional(),
+  busy: z.boolean().default(true),
+  reminders: z.array(z.number().int().min(0).max(40320)).max(5).default([]),
+  recurrence: recurrenceSchema.nullable().optional(),
+};
+
+const endAfterStart = (e: { startAt?: string; endAt?: string }) =>
+  !e.startAt || !e.endAt || new Date(e.endAt) > new Date(e.startAt);
+
+export const createCalendarEventSchema = z
+  .object(eventFields)
+  .strict()
+  .refine(endAfterStart, { message: 'El fin debe ser posterior al inicio', path: ['endAt'] });
+
+export const updateCalendarEventSchema = z
+  .object(eventFields)
+  .partial()
+  .strict()
+  .refine(endAfterStart, { message: 'El fin debe ser posterior al inicio', path: ['endAt'] });
+
+/** Reservar un bloque de tiempo para una tarea. */
+export const scheduleTaskSchema = z
+  .object({ startAt: isoDate, endAt: isoDate, calendarId: z.string().uuid().optional() })
+  .strict()
+  .refine(endAfterStart, { message: 'El fin debe ser posterior al inicio', path: ['endAt'] });
+
+export const calendarRangeSchema = z
+  .object({ from: isoDate, to: isoDate })
+  .strict()
+  .refine((r) => new Date(r.to) > new Date(r.from), { message: 'Rango vacío', path: ['to'] })
+  .refine((r) => new Date(r.to).getTime() - new Date(r.from).getTime() <= MAX_RANGE_DAYS * 86_400_000, {
+    message: `El rango no puede pasar de ${MAX_RANGE_DAYS} días`,
+    path: ['to'],
+  });
+
+export type CreateCalendarInput = z.infer<typeof createCalendarSchema>;
+export type CreateCalendarEventInput = z.infer<typeof createCalendarEventSchema>;
+export type UpdateCalendarEventInput = z.infer<typeof updateCalendarEventSchema>;
+export type ScheduleTaskInput = z.infer<typeof scheduleTaskSchema>;
+export type CalendarRange = z.infer<typeof calendarRangeSchema>;

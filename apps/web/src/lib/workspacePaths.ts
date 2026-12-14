@@ -14,6 +14,11 @@ export function smartListPath(workspaceId: string, slug: string) {
   return `/workspaces/${workspaceId}/${slug}`;
 }
 
+/** Calendario estilo Google. */
+export function calendarPath(workspaceId: string) {
+  return `/workspaces/${workspaceId}/calendario`;
+}
+
 /** «Archivo»: tareas archivadas o canceladas y proyectos archivados. */
 export function archivePath(workspaceId: string) {
   return `/workspaces/${workspaceId}/archivo`;
