@@ -71,6 +71,7 @@ export class TaskListsController {
     return this.service.update(id, pid, body);
   }
 
+  /** Manda la lista a la Papelera (30 días). */
   @Delete(':id')
   async remove(
     @Param('wid', ParseUUIDPipe) wid: string,
@@ -79,6 +80,28 @@ export class TaskListsController {
     @CurrentUser() user: AuthUser,
   ) {
     await this.assertAccess(wid, pid, user.id);
-    return this.service.remove(id, pid);
+    return this.service.remove(id, pid, user.id);
+  }
+
+  @Post(':id/archive')
+  async archive(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('pid', ParseUUIDPipe) pid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.assertAccess(wid, pid, user.id);
+    return this.service.archive(id, pid, user.id);
+  }
+
+  @Post(':id/restore')
+  async restore(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('pid', ParseUUIDPipe) pid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.assertAccess(wid, pid, user.id);
+    return this.service.restore(id, pid);
   }
 }

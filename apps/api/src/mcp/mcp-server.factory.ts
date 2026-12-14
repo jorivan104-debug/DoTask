@@ -104,8 +104,8 @@ export class McpServerFactory {
             ? 'Para crear: create_task necesita un list_id (búscalo con list_lists o list_projects). ' +
               'Si el usuario trabaja la tarea en este chat, pasa chat_url para vincularla. ' +
               'Antes de completar una tarea, confirma con el usuario si no lo pidió explícitamente. ' +
-              'Eliminar no se puede deshacer: antes de delete_task o delete_project con confirm: true, llama sin confirm para ver qué se borraría, ' +
-              'muéstraselo al usuario y espera su sí explícito en el chat. '
+              'Eliminar manda a la Papelera (30 días, ver list_trash y restore_from_trash): antes de delete_task o delete_project con confirm: true, ' +
+              'llama sin confirm para ver qué se eliminaría, muéstraselo al usuario y espera su sí explícito en el chat. '
             : '') +
           'Calendario: get_day_agenda muestra el día (eventos, bloques de tiempo de tareas y tareas que vencen); ' +
           'find_free_time busca huecos libres. ' +
@@ -307,6 +307,19 @@ export class McpServerFactory {
             timezone: args.timezone,
           }),
         ),
+    );
+
+    server.registerTool(
+      'list_trash',
+      {
+        title: 'Ver la Papelera',
+        description:
+          'Tareas, listas y proyectos eliminados del espacio, con cuántos días les quedan antes de borrarse para siempre (30 en total). ' +
+          'Se pueden recuperar con restore_from_trash.',
+        inputSchema: { workspace_id: z.string().uuid() },
+        annotations: READ_ONLY,
+      },
+      async ({ workspace_id }) => run(() => this.writes.listTrash(userId, workspace_id)),
     );
 
     if (!canWrite) return server;
@@ -543,7 +556,7 @@ export class McpServerFactory {
       {
         title: 'Eliminar tarea',
         description:
-          'Elimina una tarea con sus pasos, categorías, enlaces y comentarios. NO se puede deshacer. ' +
+          'Manda una tarea a la Papelera con sus pasos, categorías, enlaces y comentarios; se puede recuperar durante 30 días con restore_from_trash. ' +
           'Sin confirm (o con confirm: false) no borra nada y devuelve qué se eliminaría. ' +
           'Usa confirm: true solo después de que el usuario lo apruebe explícitamente en el chat. ' +
           'Si solo quiere cerrarla, usa complete_task.',
@@ -561,8 +574,8 @@ export class McpServerFactory {
       {
         title: 'Eliminar proyecto',
         description:
-          'Elimina un proyecto con TODAS sus listas y tareas, incluidas las completadas. NO se puede deshacer. ' +
-          'Solo funciona con proyectos archivados: si está activo, el usuario debe archivarlo primero en la app. ' +
+          'Manda un proyecto a la Papelera con TODAS sus listas y tareas, incluidas las completadas; se recupera durante 30 días. ' +
+          'Solo funciona con proyectos archivados (si está activo, el usuario debe archivarlo primero en la app) y solo si el usuario es el dueño del espacio. ' +
           'Sin confirm (o con confirm: false) no borra nada y devuelve cuántas listas y tareas se perderían. ' +
           'Usa confirm: true solo después de mostrarle esas cifras al usuario y de que lo apruebe explícitamente.',
         inputSchema: {
@@ -671,6 +684,46 @@ export class McpServerFactory {
         annotations: CREATE_ONLY,
       },
       async ({ task_id, start, end, calendar_id }) => run(() => this.calendar.scheduleTask(userId, task_id, start, end, calendar_id)),
+    );
+
+    server.registerTool(
+      'restore_from_trash',
+      {
+        title: 'Recuperar de la Papelera',
+        description:
+          'Recupera una tarea, lista o proyecto de la Papelera (ver list_trash). Un proyecto vuelve a «Archivo»; ' +
+          'una tarea cuya lista o proyecto también está en la Papelera necesita que se recuperen ellos primero.',
+        inputSchema: {
+          workspace_id: z.string().uuid(),
+          kind: z.enum(['task', 'list', 'project']),
+          id: z.string().uuid(),
+        },
+        annotations: UPDATE,
+      },
+      async ({ workspace_id, kind, id }) => run(() => this.writes.restoreFromTrash(userId, workspace_id, kind, id)),
+    );
+
+    server.registerTool(
+      'archive_list',
+      {
+        title: 'Archivar lista',
+        description:
+          'Archiva una lista: sale de la barra lateral y sus tareas se archivan con ella (no se completan). Se restaura con restore_list o desde «Archivo».',
+        inputSchema: { list_id: z.string().uuid() },
+        annotations: UPDATE,
+      },
+      async ({ list_id }) => run(() => this.writes.archiveList(userId, list_id)),
+    );
+
+    server.registerTool(
+      'restore_list',
+      {
+        title: 'Restaurar lista archivada',
+        description: 'Devuelve una lista archivada a la barra lateral con sus tareas tal como estaban.',
+        inputSchema: { list_id: z.string().uuid() },
+        annotations: UPDATE,
+      },
+      async ({ list_id }) => run(() => this.writes.restoreList(userId, list_id)),
     );
 
     return server;

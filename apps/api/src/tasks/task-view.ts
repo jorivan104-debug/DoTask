@@ -16,6 +16,9 @@ export const activeTasksIn = (workspaceId?: string): Prisma.TaskWhereInput => ({
   list: { project: { archivedAt: null, ...(workspaceId ? { workspaceId } : {}) } },
 });
 
+/** Listas visibles: ni archivadas ni en la Papelera. */
+export const LIVE_LIST = { archivedAt: null, deletedAt: null } as const;
+
 /** Lo necesario para pintar una fila de tarea en cualquier vista. */
 export const taskSummarySelect = (userId: string) =>
   ({

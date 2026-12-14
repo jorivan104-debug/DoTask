@@ -171,7 +171,7 @@ describe('SmartListsService', () => {
     prisma.taskList.findFirst.mockResolvedValue(null);
     await expect(service.listTasks(WS, 'l-ajena', USER, CTX)).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.taskList.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'l-ajena', project: { workspaceId: WS } } }),
+      expect.objectContaining({ where: { id: 'l-ajena', archivedAt: null, deletedAt: null, project: { workspaceId: WS } } }),
     );
     expect(prisma.task.findMany).not.toHaveBeenCalled();
   });

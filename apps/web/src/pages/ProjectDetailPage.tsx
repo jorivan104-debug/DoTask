@@ -4,6 +4,7 @@ import { Archive, FolderOpen, ListTodo, Trash2 } from 'lucide-react';
 import { useProject, useUpdateProject } from '../hooks/useWorkspaceResources';
 import { useNavigation } from '../hooks/useSmartLists';
 import { useProjectLifecycle, useProjectLists } from '../hooks/useArchive';
+import { useTrash, useTrashActions } from '../hooks/useTrash';
 import { archivePath, listPath } from '../lib/workspacePaths';
 import ProjectListsSection from '../components/project/ProjectListsSection';
 import ProjectLinksSection from '../components/project/ProjectLinksSection';
@@ -19,6 +20,9 @@ export default function ProjectDetailPage() {
   const navQ = useNavigation(workspaceId);
   const updateProject = useUpdateProject(workspaceId, projectId);
   const lifecycle = useProjectLifecycle(workspaceId);
+  const trashQ = useTrash(workspaceId);
+  const trash = useTrashActions(workspaceId);
+  const canDelete = !!trashQ.data?.canDeleteProjects;
   const [desc, setDesc] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [archiving, setArchiving] = useState(false);
@@ -46,17 +50,19 @@ export default function ProjectDetailPage() {
   };
 
   if (archived) {
-    // Solo un proyecto archivado se puede eliminar: así nadie borra uno activo de un clic.
+    // Solo un proyecto archivado se puede eliminar (así nadie borra uno activo de un clic),
+    // y solo lo hace el dueño del espacio. Va a la Papelera durante 30 días.
     const archivedActions = [
       {
-        label: 'Eliminar proyecto',
+        label: 'Mover a la Papelera',
         icon: Trash2,
         danger: true,
-        confirm: `¿Eliminar «${project.name}» para siempre con todas sus listas y tareas? No se puede deshacer.`,
+        hidden: !canDelete,
+        confirm: `¿Mover «${project.name}» a la Papelera con todas sus listas y tareas? Se podrá restaurar durante 30 días.`,
         onSelect: async () => {
           await lifecycle.remove.mutateAsync(project.id);
           navigate(archivePath(workspaceId));
-          showUndo(`«${project.name}» se eliminó`);
+          showUndo(`«${project.name}» se movió a la Papelera`, () => trash.restore.mutateAsync({ kind: 'project', id: project.id }));
         },
       },
     ];
@@ -66,8 +72,11 @@ export default function ProjectDetailPage() {
         <header className="mt-4 flex items-center gap-3">
           <Archive className="h-7 w-7 shrink-0 text-gray-400" aria-hidden />
           <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold text-gray-700">{project.name}</h1>
-          <ActionMenu label={`Acciones del proyecto ${project.name}`} items={archivedActions} />
+          {canDelete && <ActionMenu label={`Acciones del proyecto ${project.name}`} items={archivedActions} />}
         </header>
+        {trashQ.data && !canDelete && (
+          <p className="mt-2 text-xs text-gray-500">Solo el dueño del espacio puede eliminar este proyecto.</p>
+        )}
         {project.description && <p className="mt-4 whitespace-pre-wrap text-sm text-gray-600">{project.description}</p>}
         <section className="mt-8">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Listas (solo lectura)</h2>

@@ -88,10 +88,11 @@ export class WorkspacesService {
   /** La lista debe ser del espacio y de un proyecto activo (no se escribe en proyectos archivados). */
   async assertListInWorkspace(listId: string, workspaceId: string) {
     const list = await this.prisma.taskList.findFirst({
-      where: { id: listId, project: { workspaceId } },
-      select: { id: true, project: { select: { archivedAt: true } } },
+      where: { id: listId, deletedAt: null, project: { workspaceId } },
+      select: { id: true, archivedAt: true, project: { select: { archivedAt: true } } },
     });
     if (!list) throw new NotFoundException('TaskList not found');
+    if (list.archivedAt) throw new ConflictException('La lista está archivada. Restáurala para hacer cambios.');
     if (list.project.archivedAt) {
       throw new ConflictException('El proyecto está archivado. Reactívalo para hacer cambios.');
     }

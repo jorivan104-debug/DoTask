@@ -1,5 +1,7 @@
+import { canDeleteProjects, PROJECT_DELETE_FORBIDDEN } from '../trash/trash.rules';
 import {
   BadRequestException,
+  ForbiddenException,
   Controller,
   Get,
   HttpCode,
@@ -135,7 +137,8 @@ export class ProjectsController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthUser,
   ) {
-    await this.workspaces.assertMembership(wid, user.id);
-    return this.service.remove(id, wid);
+    const member = await this.workspaces.assertMembership(wid, user.id);
+    if (!canDeleteProjects(member.role)) throw new ForbiddenException(PROJECT_DELETE_FORBIDDEN);
+    return this.service.remove(id, wid, user.id);
   }
 }

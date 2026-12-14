@@ -93,13 +93,17 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - Cada ruta comprueba la membresía del espacio y que el proyecto, la lista o la tarea pertenezcan a ese espacio.
 - `helmet`, límite de 120 peticiones/min por cliente y 5/min en `invitations/accept` y `dev-login`.
 
-## Archivar, cancelar y eliminar
+## Archivar, cancelar, eliminar y Papelera
 
-- **Tareas**: menú «⋯» en cada fila y en el panel de detalle → *Archivar*, *Cancelar tarea* o *Eliminar* (con confirmación). Archivar y cancelar muestran «Deshacer».
-- **Proyectos**: menú «⋯» junto al nombre → *Archivar proyecto* (oculta el proyecto con todas sus listas) o *Eliminar proyecto*.
-- **Archivo** (`/workspaces/:id/archivo`, enlace al final de la barra lateral): proyectos archivados y tareas archivadas o canceladas, con filtros, *Restaurar* y *Eliminar*.
-- Lo archivado no aparece en listas, Mi día, sugerencias, contadores, avisos push ni en el conector de Claude. Columnas `archived_at` + `archived_by_id` en `projects` y `archived_at` + `archive_reason` (`archived` | `cancelled` | `project`) en `tasks`; migración única `20261213120000_archivar` (aditiva). `project` marca las tareas archivadas junto con su proyecto: son de solo lectura y vuelven al reactivarlo.
-- API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `POST …/projects/:id/archive`, `POST …/projects/:id/restore`, `GET …/archive`. Conector MCP: `archive_task`, `restore_task`, `delete_task` y `delete_project` (con vista previa y `confirm`).
+- **Tareas**: menú «⋯» en cada fila y en el panel de detalle → *Archivar*, *Cancelar tarea* o *Eliminar*. Las tres muestran «Deshacer»; eliminar manda la tarea a la **Papelera**.
+- **Listas**: en la página del proyecto, *Archivar* (sale de la barra lateral con sus tareas) o *Eliminar* (a la Papelera). Siempre queda al menos una lista.
+- **Proyectos**: menú «⋯» → *Archivar proyecto* (cualquier miembro). Un proyecto archivado se puede *Mover a la Papelera*, pero **solo lo hace el dueño del espacio** (la API responde 403 a los demás).
+- **Archivo** (`/workspaces/:id/archivo`): pestañas *Archivo* (proyectos, listas y tareas archivados o cancelados, con *Restaurar*) y *Papelera* (`?ver=papelera`: lo eliminado, con quién y cuándo, los días que le quedan, *Restaurar*, *Eliminar definitivamente* y *Vaciar papelera*).
+- **Papelera**: lo eliminado se restaura durante **30 días**; luego `TrashService` lo purga (cada hora; se apaga con `TRASH_PURGE_ENABLED=false`). Una tarea cuya lista o proyecto también está en la Papelera vuelve con ellos. Un proyecto vuelve a *Archivo*.
+- Lo archivado o eliminado no aparece en listas, Mi día, sugerencias, contadores, avisos, calendario ni en el conector de Claude: todo usa `tasks.archived_at`. `archive_reason` es `archived` | `cancelled` | `project` | `list` | `deleted`; `project` y `list` marcan las tareas que se archivaron con su proyecto o lista (solo lectura, vuelven al restaurarlos).
+- Migraciones: `20261213120000_archivar` y `20261215120000_papelera_y_listas` (`deleted_at` + `deleted_by_id` en tareas, listas y proyectos; `archived_at` + `archived_by_id` en listas). Ambas aditivas.
+- API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `DELETE …/tasks/:id` (a la Papelera), `POST …/projects/:pid/lists/:id/archive|restore`, `DELETE …/projects/:pid/lists/:id`, `POST …/projects/:id/archive|restore`, `DELETE …/projects/:id` (solo el dueño), `GET …/archive`, `GET|DELETE …/trash`, `POST …/trash/:tipo/:id/restore`, `DELETE …/trash/:tipo/:id` (`tipo`: `tasks` | `lists` | `projects`).
+- Conector MCP: `archive_task`, `restore_task`, `archive_list`, `restore_list`, `delete_task` y `delete_project` (a la Papelera, con vista previa y `confirm`), `list_trash` y `restore_from_trash`.
 
 ## Calendario
 

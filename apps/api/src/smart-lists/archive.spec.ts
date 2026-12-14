@@ -40,7 +40,7 @@ describe('Archivo', () => {
   const prisma = {
     task: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), update: jest.fn(), delete: jest.fn() },
     project: { findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
-    taskList: { findFirst: jest.fn() },
+    taskList: { findFirst: jest.fn(), findMany: jest.fn() },
   };
   const smart = new SmartListsService(prisma as unknown as PrismaService);
   const workspaces = { ensureDefaultHierarchy: jest.fn() };
@@ -50,6 +50,7 @@ describe('Archivo', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     prisma.task.findMany.mockResolvedValue([]);
+    prisma.taskList.findMany.mockResolvedValue([]);
     prisma.project.findMany.mockResolvedValue([]);
     prisma.task.count.mockResolvedValue(0);
     prisma.task.update.mockResolvedValue({});
@@ -112,12 +113,18 @@ describe('Archivo', () => {
 
       const result = await smart.archive(WS, USER, CTX);
 
-      expect(prisma.project.findMany.mock.calls[0][0].where).toEqual({ workspaceId: WS, archivedAt: { not: null } });
+      // Los de la Papelera no salen en «Archivo».
+      expect(prisma.project.findMany.mock.calls[0][0].where).toEqual({ workspaceId: WS, archivedAt: { not: null }, deletedAt: null });
       expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({
         archivedAt: { not: null },
-        // Las archivadas con su proyecto se ven dentro del proyecto archivado.
+        // Las archivadas con su proyecto o lista se ven con ellos.
         archiveReason: { in: ['archived', 'cancelled'] },
-        list: { project: { workspaceId: WS, archivedAt: null } },
+        list: { archivedAt: null, deletedAt: null, project: { workspaceId: WS, archivedAt: null } },
+      });
+      expect(prisma.taskList.findMany.mock.calls[0][0].where).toEqual({
+        archivedAt: { not: null },
+        deletedAt: null,
+        project: { workspaceId: WS, archivedAt: null },
       });
       expect(result.projects).toEqual([
         expect.objectContaining({ id: 'p9', name: 'Viejo', listCount: 2, taskCount: 5 }),
@@ -130,7 +137,7 @@ describe('Archivo', () => {
     it('archiva y cancela guardando fecha y motivo', async () => {
       prisma.task.findFirst.mockResolvedValue({ id: 't1' });
       await tasks.archive('t1', WS, 'cancelled');
-      expect(prisma.task.findFirst).toHaveBeenCalledWith({ where: { id: 't1', list: { project: { workspaceId: WS } } } });
+      expect(prisma.task.findFirst).toHaveBeenCalledWith({ where: { id: 't1', deletedAt: null, list: { project: { workspaceId: WS } } } });
       const { data } = prisma.task.update.mock.calls[0][0];
       expect(data.archivedAt).toBeInstanceOf(Date);
       expect(data.archiveReason).toBe('cancelled');

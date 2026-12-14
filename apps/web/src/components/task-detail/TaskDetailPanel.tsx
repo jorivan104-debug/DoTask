@@ -53,7 +53,7 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
   const lifecycle = useTaskLifecycle(workspaceId);
   const taskActions = useTaskActions(workspaceId, task, onClose);
   // Archivada con su proyecto: solo lectura hasta reactivar el proyecto.
-  const readOnly = task.archiveReason === 'project';
+  const readOnly = task.archiveReason === 'project' || task.archiveReason === 'list';
   const archived = !!task.archivedAt && !readOnly;
 
   const completed = task.status === 'completed';
@@ -75,10 +75,12 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
     <div className="flex min-h-0 flex-1 flex-col">
       {readOnly && (
         <p className="mx-3 mb-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
-          Esta tarea es de un proyecto archivado: es de solo lectura. Reactiva el proyecto para editarla.
+          {task.archiveReason === 'list'
+            ? 'Esta tarea es de una lista archivada: es de solo lectura. Restaura la lista para editarla.'
+            : 'Esta tarea es de un proyecto archivado: es de solo lectura. Reactiva el proyecto para editarla.'}
         </p>
       )}
-      {/* En un proyecto archivado, todos los controles quedan desactivados. */}
+      {/* En un proyecto o lista archivados, todos los controles quedan desactivados. */}
       <fieldset disabled={readOnly} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4 disabled:opacity-80">
         {archived && (
           <div
