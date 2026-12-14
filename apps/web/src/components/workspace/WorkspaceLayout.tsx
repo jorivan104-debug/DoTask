@@ -9,6 +9,7 @@ import AppSidebar from '../sidebar/AppSidebar';
 import TaskDetailPanel from '../task-detail/TaskDetailPanel';
 import NotificationBell from '../notifications/NotificationBell';
 import { useSyncTimezone } from '../../hooks/useNotifications';
+import UndoToaster from '../common/UndoToaster';
 import { TASK_PARAM } from '../tasks/TaskRow';
 
 const COLLAPSED_KEY = 'dotask.sidebar.collapsed';
@@ -133,6 +134,7 @@ export default function WorkspaceLayout() {
           </div>
         )}
       </div>
+      <UndoToaster />
     </div>
   );
 }

@@ -66,7 +66,7 @@ describe('TasksService', () => {
 
   describe('proyectos archivados (solo lectura)', () => {
     it('no deja editar, borrar ni agregar pasos a una tarea archivada', async () => {
-      prisma.task.findFirst.mockResolvedValue({ id: 't-1', listId: LIST, archivedAt: new Date() });
+      prisma.task.findFirst.mockResolvedValue({ id: 't-1', listId: LIST, archivedAt: new Date(), archiveReason: 'project' });
       await expect(service.update('t-1', WS, { title: 'x' })).rejects.toBeInstanceOf(ConflictException);
       await expect(service.remove('t-1', WS)).rejects.toBeInstanceOf(ConflictException);
       await expect(service.addStep('t-1', WS, 'paso')).rejects.toBeInstanceOf(ConflictException);
@@ -74,8 +74,14 @@ describe('TasksService', () => {
       expect(prisma.task.delete).not.toHaveBeenCalled();
     });
 
+    it('una tarea archivada o cancelada una a una sí se puede restaurar', async () => {
+      prisma.task.findFirst.mockResolvedValue({ id: 't-1', listId: LIST, archivedAt: new Date(), archiveReason: 'cancelled' });
+      await expect(service.restore('t-1', WS)).resolves.toEqual({ id: 't-1', archived: false });
+      expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({ archivedAt: null, archiveReason: null });
+    });
+
     it('no deja marcar pasos de una tarea archivada', async () => {
-      prisma.taskStep.findFirst.mockResolvedValue({ id: 's1', isChecked: false, task: { archivedAt: new Date() } });
+      prisma.taskStep.findFirst.mockResolvedValue({ id: 's1', isChecked: false, task: { archiveReason: 'project' } });
       await expect(service.updateStep('t-1', 's1', WS, { isChecked: true })).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -240,7 +246,7 @@ describe('TasksService', () => {
       await expect(service.removeStep('t-1', 's1', WS)).rejects.toBeInstanceOf(NotFoundException);
       expect(prisma.taskStep.findFirst).toHaveBeenCalledWith({
         where: { id: 's1', taskId: 't-1', task: { list: { project: { workspaceId: WS } } } },
-        include: { task: { select: { archivedAt: true } } },
+        include: { task: { select: { archiveReason: true } } },
       });
       expect(prisma.taskStep.delete).not.toHaveBeenCalled();
     });

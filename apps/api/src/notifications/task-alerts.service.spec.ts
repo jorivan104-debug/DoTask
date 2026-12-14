@@ -50,9 +50,17 @@ describe('TaskAlertsService', () => {
     expect(prisma.task.findMany.mock.calls[0][0].where).toEqual({
       status: { not: 'completed' },
       archivedAt: null,
+      list: { project: { archivedAt: null } },
       reminderSentAt: null,
       remindAt: { lte: NOW, gte: new Date('2026-11-20T14:00:00Z') },
     });
+  });
+
+  it('no avisa vencimientos de tareas archivadas ni de proyectos archivados', async () => {
+    await service.sendOverdue(NOW);
+    const where = prisma.task.findMany.mock.calls[0][0].where;
+    expect(where.archivedAt).toBeNull();
+    expect(where.list).toEqual({ project: { archivedAt: null } });
   });
 
   it('avisa una tarea vencida al responsable, en su bandeja y por push', async () => {

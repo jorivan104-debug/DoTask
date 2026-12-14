@@ -25,7 +25,7 @@ export class ProjectsService {
       orderBy: { archivedAt: 'desc' },
       include: {
         archivedBy: { select: { id: true, displayName: true } },
-        taskLists: { select: { _count: { select: { tasks: true } } } },
+        taskLists: { select: { _count: { select: { tasks: { where: { OR: [{ archivedAt: null }, { archiveReason: 'project' }] } } } } } },
       },
     });
     return projects.map(({ taskLists, ...p }) => ({
@@ -41,6 +41,15 @@ export class ProjectsService {
       include: {
         links: { orderBy: { sortOrder: 'asc' } },
         archivedBy: { select: { id: true, displayName: true } },
+        // Las listas viajan con el proyecto: la barra lateral no muestra los archivados.
+        taskLists: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            _count: { select: { tasks: { where: { status: { not: 'completed' }, archivedAt: null } } } },
+          },
+        },
       },
     });
     if (!project) throw new NotFoundException('Project not found');
@@ -108,7 +117,8 @@ export class ProjectsService {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.task.updateMany({
         where: { list: { projectId: id }, archivedAt: null },
-        data: { archivedAt: now },
+        // `project`: así, al reactivar, no se restauran las que ya estaban archivadas o canceladas.
+        data: { archivedAt: now, archiveReason: 'project' },
       });
       const project = await tx.project.update({
         where: { id },
@@ -124,9 +134,9 @@ export class ProjectsService {
     if (!current.archivedAt) throw new ConflictException('El proyecto ya está activo');
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.task.updateMany({
-        where: { list: { projectId: id }, archivedAt: { not: null } },
+        where: { list: { projectId: id }, archiveReason: 'project' },
         // Al volver, las tareas pueden avisar de nuevo si vencen o tienen recordatorio.
-        data: { archivedAt: null },
+        data: { archivedAt: null, archiveReason: null },
       });
       const project = await tx.project.update({
         where: { id },

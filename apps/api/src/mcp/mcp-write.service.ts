@@ -154,10 +154,10 @@ export class McpWriteService {
 
   async createTask(userId: string, args: CreateTaskArgs) {
     const list = await this.prisma.taskList.findFirst({
-      where: { id: args.listId, project: { workspace: memberOf(userId) } },
+      where: { id: args.listId, project: { archivedAt: null, workspace: memberOf(userId) } },
       select: { id: true, project: { select: { workspaceId: true } } },
     });
-    if (!list) throw new NotFoundException('Lista no encontrada o sin acceso');
+    if (!list) throw new NotFoundException('Lista no encontrada, de un proyecto archivado o sin acceso');
     const workspaceId = list.project.workspaceId;
 
     const data = parse(createTaskSchema, {
@@ -215,6 +215,29 @@ export class McpWriteService {
       next_occurrence_id: updated.nextTaskId,
       note: 'Si fue un error, se puede deshacer con update_task(status: "not_started").',
     };
+  }
+
+  /** Archiva o cancela: la tarea sale de las vistas y queda en «Archivo» de la app. */
+  async archiveTask(userId: string, taskId: string, reason: 'archived' | 'cancelled', note?: string) {
+    const workspaceId = await this.workspaceOfTask(userId, taskId);
+    await this.tasks.archive(taskId, workspaceId, reason, 'claude');
+    if (note?.trim()) {
+      await this.prisma.taskComment.create({
+        data: { taskId, userId, body: `🤖 Claude: ${note.trim().slice(0, 4900)}` },
+      });
+    }
+    return {
+      ...(await this.summary(userId, taskId)),
+      archived: true,
+      reason,
+      note: 'Si fue un error, se puede deshacer con restore_task.',
+    };
+  }
+
+  async restoreTask(userId: string, taskId: string) {
+    const workspaceId = await this.workspaceOfTask(userId, taskId);
+    await this.tasks.restore(taskId, workspaceId, 'claude');
+    return { ...(await this.summary(userId, taskId)), archived: false };
   }
 
   async addStep(userId: string, taskId: string, title: string) {

@@ -13,3 +13,8 @@ export function workspaceRootPath(workspaceId: string) {
 export function smartListPath(workspaceId: string, slug: string) {
   return `/workspaces/${workspaceId}/${slug}`;
 }
+
+/** «Archivo»: tareas archivadas o canceladas y proyectos archivados. */
+export function archivePath(workspaceId: string) {
+  return `/workspaces/${workspaceId}/archivo`;
+}

@@ -29,7 +29,8 @@ describe('ProjectsService — archivar', () => {
     const result = await service.archive('p1', WS, 'u1');
     const [{ where, data }] = prisma.task.updateMany.mock.calls[0];
     expect(where).toEqual({ list: { projectId: 'p1' }, archivedAt: null });
-    expect(Object.keys(data)).toEqual(['archivedAt']); // el estado de cada tarea no cambia
+    expect(Object.keys(data)).toEqual(['archivedAt', 'archiveReason']); // el estado de cada tarea no cambia
+    expect(data.archiveReason).toBe('project');
     expect(prisma.project.update).toHaveBeenCalledWith({
       where: { id: 'p1' },
       data: { archivedAt: data.archivedAt, archivedById: 'u1' },
@@ -47,8 +48,9 @@ describe('ProjectsService — archivar', () => {
     prisma.project.findFirst.mockResolvedValue(archived);
     const result = await service.restore('p1', WS);
     expect(prisma.task.updateMany).toHaveBeenCalledWith({
-      where: { list: { projectId: 'p1' }, archivedAt: { not: null } },
-      data: { archivedAt: null },
+      // Solo vuelven las que se archivaron con el proyecto, no las archivadas o canceladas antes.
+      where: { list: { projectId: 'p1' }, archiveReason: 'project' },
+      data: { archivedAt: null, archiveReason: null },
     });
     expect(prisma.project.update).toHaveBeenCalledWith({
       where: { id: 'p1' },

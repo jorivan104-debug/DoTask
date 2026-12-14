@@ -31,7 +31,9 @@ export interface SmartTask {
   remindAt: string | null;
   isRecurring: boolean;
   completedAt: string | null;
-  archivedAt: string | null;
+  /** Solo en «Archivo»: archivada o cancelada. */
+  archivedAt?: string | null;
+  archiveReason?: 'archived' | 'cancelled' | 'project' | null;
   createdAt: string;
   assignee: { id: string; displayName: string } | null;
   inMyDay: boolean;

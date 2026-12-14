@@ -15,9 +15,10 @@ export interface ProjectDto {
   description: string | null;
   workspaceId: string;
   sortOrder: number;
-  links?: ProjectLinkDto[];
   archivedAt?: string | null;
+  links?: ProjectLinkDto[];
   archivedBy?: { id: string; displayName: string } | null;
+  taskLists?: { id: string; name: string; _count: { tasks: number } }[];
 }
 
 export function useProjects(workspaceId: string | undefined) {

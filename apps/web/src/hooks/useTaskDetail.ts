@@ -35,6 +35,8 @@ export interface TaskDetail {
   recurrence: Recurrence | null;
   completedAt: string | null;
   archivedAt: string | null;
+  /** `project`: se archivó con su proyecto (solo lectura). */
+  archiveReason: 'archived' | 'cancelled' | 'project' | null;
   assigneeId: string | null;
   assignee: { id: string; displayName: string } | null;
   source: 'user' | 'claude';
@@ -44,7 +46,7 @@ export interface TaskDetail {
   steps: TaskStep[];
   categories: CategoryRef[];
   linkedResources: LinkedResource[];
-  location: TaskLocation;
+  location: TaskLocation & { projectArchived?: boolean };
 }
 
 export function useTaskDetail(workspaceId: string | undefined, taskId: string | null) {

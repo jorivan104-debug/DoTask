@@ -73,7 +73,7 @@ export default function ArchiveProjectDialog({ workspaceId, projectId, projectNa
           <li>Las tareas quedan archivadas, no completadas: conservan su estado, pasos y notas.</li>
           <li>Dejarán de verse en la barra lateral, Mi día, las demás listas y las notificaciones.</li>
           <li>
-            <strong>Se puede revertir:</strong> en «Proyectos archivados» puedes reactivarlo cuando quieras.
+            <strong>Se puede revertir:</strong> en «Archivo» puedes reactivarlo cuando quieras.
           </li>
         </ul>
 

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type {
+  ArchiveReason,
   CreateLinkedResourceInput,
   CreateTaskInput,
   Recurrence,
@@ -45,7 +46,8 @@ export class TasksService {
       where: { id, list: { project: { workspaceId } } },
     });
     if (!task) throw new NotFoundException('Task not found');
-    if (task.archivedAt) throw new ConflictException(ARCHIVED_TASK_MESSAGE);
+    // Solo las archivadas con su proyecto son de solo lectura; las archivadas una a una se restauran.
+    if (task.archiveReason === 'project') throw new ConflictException(ARCHIVED_TASK_MESSAGE);
     return task;
   }
 
@@ -192,6 +194,28 @@ export class TasksService {
     await this.prisma.task.delete({ where: { id } });
   }
 
+  /**
+   * Archiva (o cancela) una tarea: sale de todas las vistas y de los avisos, pero
+   * conserva pasos, notas y enlaces para poder restaurarla desde «Archivo».
+   */
+  async archive(id: string, workspaceId: string, reason: ArchiveReason, source: ChangeSource = 'user') {
+    await this.findInWorkspaceOrFail(id, workspaceId);
+    await this.prisma.task.update({
+      where: { id },
+      data: { archivedAt: new Date(), archiveReason: reason, source },
+    });
+    return { id, archived: true, reason };
+  }
+
+  async restore(id: string, workspaceId: string, source: ChangeSource = 'user') {
+    await this.findInWorkspaceOrFail(id, workspaceId);
+    await this.prisma.task.update({
+      where: { id },
+      data: { archivedAt: null, archiveReason: null, source },
+    });
+    return { id, archived: false };
+  }
+
   // --- Pasos ---
 
   async addStep(taskId: string, workspaceId: string, title: string) {
@@ -258,10 +282,10 @@ export class TasksService {
   private async findStepOrFail(taskId: string, stepId: string, workspaceId: string) {
     const step = await this.prisma.taskStep.findFirst({
       where: { id: stepId, taskId, task: { list: { project: { workspaceId } } } },
-      include: { task: { select: { archivedAt: true } } },
+      include: { task: { select: { archiveReason: true } } },
     });
     if (!step) throw new NotFoundException('Step not found');
-    if (step.task.archivedAt) throw new ConflictException(ARCHIVED_TASK_MESSAGE);
+    if (step.task.archiveReason === 'project') throw new ConflictException(ARCHIVED_TASK_MESSAGE);
     return step;
   }
 

@@ -18,7 +18,7 @@ import OnboardingPage from './pages/OnboardingPage';
 import WorkspaceLayout from './components/workspace/WorkspaceLayout';
 import WorkspaceIndexRedirect from './pages/WorkspaceIndexRedirect';
 import ListPage from './pages/ListPage';
-import ArchivedProjectsPage from './pages/ArchivedProjectsPage';
+import ArchivePage from './pages/ArchivePage';
 import ProjectDetailPage from './pages/ProjectDetailPage';
 import SmartListPage from './pages/SmartListPage';
 import { SMART_LISTS } from './lib/smartLists';
@@ -115,7 +115,8 @@ export default function App() {
               ))}
               <Route path="p/:projectId" element={<ProjectDetailPage />} />
               <Route path="l/:listId" element={<ListPage />} />
-              <Route path="archivados" element={<ArchivedProjectsPage />} />
+              <Route path="archivo" element={<ArchivePage />} />
+              <Route path="archivados" element={<Navigate to="../archivo" replace />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

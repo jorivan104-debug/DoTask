@@ -21,6 +21,8 @@ import {
   type CreateTaskInput,
   type UpdateStepInput,
   type UpdateTaskInput,
+  archiveTaskSchema,
+  type ArchiveTaskInput,
 } from '@dotask/shared';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
@@ -82,6 +84,27 @@ export class TasksController {
   ) {
     await this.workspaces.assertMembership(wid, user.id);
     await this.service.remove(id, wid);
+  }
+
+  @Post('tasks/:id/archive')
+  async archive(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(archiveTaskSchema)) body: ArchiveTaskInput,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.archive(id, wid, body.reason);
+  }
+
+  @Post('tasks/:id/restore')
+  async restore(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.restore(id, wid);
   }
 
   @Post('tasks/:id/steps')

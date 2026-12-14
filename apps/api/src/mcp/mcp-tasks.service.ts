@@ -79,7 +79,11 @@ export class McpTasksService {
       archivedAt: null,
       list: {
         ...(filter.listId ? { id: filter.listId } : {}),
-        project: { workspace: memberOf(userId), ...(filter.workspaceId ? { workspaceId: filter.workspaceId } : {}) },
+        project: {
+          archivedAt: null,
+          workspace: memberOf(userId),
+          ...(filter.workspaceId ? { workspaceId: filter.workspaceId } : {}),
+        },
       },
     };
     if (filter.status) where.status = filter.status;
@@ -161,6 +165,7 @@ export class McpTasksService {
         recurrence: true,
         completedAt: true,
         archivedAt: true,
+        archiveReason: true,
         createdAt: true,
         updatedAt: true,
         source: true,
@@ -194,6 +199,9 @@ export class McpTasksService {
       recurrence: task.recurrence,
       completed_at: task.completedAt,
       archived: task.archivedAt !== null,
+      // Archivada o cancelada: no aparece en las listas; se restaura desde «Archivo» en la app.
+      archived_at: task.archivedAt,
+      archive_reason: task.archiveReason,
       created_at: task.createdAt,
       updated_at: task.updatedAt,
       last_changed_by: task.source,

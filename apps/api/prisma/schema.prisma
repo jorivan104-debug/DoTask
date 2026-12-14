@@ -137,8 +137,6 @@ model Task {
   /// Patrón de repetición: { pattern: { type, interval, daysOfWeek? }, range: { type, endDate?, numberOfOccurrences? } }
   recurrence     Json?
   completedAt    DateTime? @map("completed_at") @db.Timestamptz()
-  /// Se marca al archivar su proyecto (y se limpia al reactivarlo). Una tarea archivada es de solo lectura.
-  archivedAt     DateTime? @map("archived_at") @db.Timestamptz()
   assigneeId     String?   @map("assignee_id") @db.Uuid
   sortOrder      Int       @default(0) @map("sort_order")
   /// Quién hizo el último cambio relevante: user | claude
@@ -147,6 +145,11 @@ model Task {
   reminderSentAt    DateTime? @map("reminder_sent_at") @db.Timestamptz()
   /// Cuándo se avisó que la tarea venció (se limpia si cambia `dueAt`).
   overdueNotifiedAt DateTime? @map("overdue_notified_at") @db.Timestamptz()
+  /// Tarea archivada o cancelada: sale de todas las vistas y se consulta en "Archivo".
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz()
+  /// archived | cancelled | project (solo cuando `archivedAt` no es nulo). `project` = se archivó
+  /// con su proyecto: es de solo lectura y vuelve al reactivar el proyecto.
+  archiveReason  String?   @map("archive_reason")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -162,6 +165,7 @@ model Task {
   @@index([assigneeId])
   @@index([dueAt])
   @@index([remindAt])
+  @@index([archivedAt])
   @@map("tasks")
 }
 

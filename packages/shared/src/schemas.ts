@@ -241,6 +241,11 @@ export const notificationPreferencesSchema = z
   .object({ timezone, digestHour: z.number().int().min(0).max(23).nullable() })
   .partial()
   .strict();
+/** Archivar una tarea: `cancelled` la marca como cancelada (sigue en «Archivo»). */
+export const archiveReasonSchema = z.enum(['archived', 'cancelled']);
+export const archiveTaskSchema = z.object({ reason: archiveReasonSchema.default('archived') }).strict();
+export type ArchiveReason = z.infer<typeof archiveReasonSchema>;
+export type ArchiveTaskInput = z.infer<typeof archiveTaskSchema>;
 
 export const devLoginSchema = z.object({ password: z.string().max(200) }).strict();
 
