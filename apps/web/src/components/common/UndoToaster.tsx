@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { dismissUndo, subscribeUndo, type UndoToast } from '../../lib/undo';
+import { playSound } from '../../lib/sounds';
 
 /** Pinta los avisos de `showUndo()` abajo al centro, con el botón «Deshacer». */
 export default function UndoToaster() {
@@ -21,6 +22,7 @@ export default function UndoToaster() {
               type="button"
               onClick={async () => {
                 dismissUndo(t.id);
+                void playSound('undo');
                 await t.undo?.();
               }}
               className="font-semibold text-blue-300 hover:text-blue-200"

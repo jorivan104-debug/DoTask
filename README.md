@@ -32,7 +32,7 @@ DoTask/
 - **Barra lateral estilo Microsoft To Do**: listas inteligentes con contadores (Mi día, Importante, Planeado, Asignado a mí, Tareas), proyectos plegables con sus listas, búsqueda, creación rápida de proyectos y listas, y panel deslizable en el celular.
 - **Mi día**: lista personal que se reinicia cada día, con panel de **Sugerencias** (pendientes de días anteriores, vencidas, para hoy, próximos 7 días, importantes).
 - **Alertas en todos los dispositivos**: recordatorios, tareas vencidas y un **resumen de la mañana** (por defecto a las 7:00 en la zona horaria del usuario). Se guardan en una bandeja (campana del encabezado) y llegan por Web Push al celular y al navegador. La app de Windows las muestra como notificaciones nativas, sigue en la bandeja del sistema al cerrar la ventana y puede iniciar con Windows. Las claves VAPID se generan solas si no se definen.
-- **Archivar proyectos**: con confirmación de seguridad (hay que escribir el nombre). El proyecto y sus tareas quedan archivados (no completados), dejan de verse y avisar, y se pueden reactivar desde «Proyectos archivados». Solo un proyecto archivado puede eliminarse por API.
+- **Archivar proyectos**: con confirmación de seguridad (hay que escribir el nombre). El proyecto y sus tareas quedan archivados (no completados), dejan de verse y avisar, y se pueden reactivar desde «Archivo». Solo un proyecto archivado puede eliminarse (en la app, el API y el conector).
 - **Panel de detalle de la tarea** como en To Do: pasos, Mi día, recordatorio, vencimiento, inicio, repetición, estado, responsable, categorías, archivos de Google Drive, chats de Claude y nota.
 - **Conector MCP** para que Claude revise, cree, edite y complete tareas.
 
@@ -98,8 +98,16 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - **Tareas**: menú «⋯» en cada fila y en el panel de detalle → *Archivar*, *Cancelar tarea* o *Eliminar* (con confirmación). Archivar y cancelar muestran «Deshacer».
 - **Proyectos**: menú «⋯» junto al nombre → *Archivar proyecto* (oculta el proyecto con todas sus listas) o *Eliminar proyecto*.
 - **Archivo** (`/workspaces/:id/archivo`, enlace al final de la barra lateral): proyectos archivados y tareas archivadas o canceladas, con filtros, *Restaurar* y *Eliminar*.
-- Lo archivado no aparece en listas, Mi día, sugerencias, contadores, avisos push ni en el conector de Claude. Columnas `archived_at` en `projects` y `archived_at` + `archive_reason` (`archived` | `cancelled`) en `tasks`; migración `20261125120000_archivar` (aditiva).
-- API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `POST …/projects/:id/archive`, `POST …/projects/:id/restore`, `GET …/archive`. Conector MCP: `archive_task` y `restore_task`.
+- Lo archivado no aparece en listas, Mi día, sugerencias, contadores, avisos push ni en el conector de Claude. Columnas `archived_at` + `archived_by_id` en `projects` y `archived_at` + `archive_reason` (`archived` | `cancelled` | `project`) en `tasks`; migración única `20261213120000_archivar` (aditiva). `project` marca las tareas archivadas junto con su proyecto: son de solo lectura y vuelven al reactivarlo.
+- API: `POST …/tasks/:id/archive` (`{ reason }`), `POST …/tasks/:id/restore`, `POST …/projects/:id/archive`, `POST …/projects/:id/restore`, `GET …/archive`. Conector MCP: `archive_task`, `restore_task`, `delete_task` y `delete_project` (con vista previa y `confirm`).
+
+## Sonidos
+
+Kit de 15 sonidos propios en `apps/web/public/sounds/` (mp3) y `apps/web/src/lib/sounds.ts`. Qué suena en cada acción lo decide `src/lib/taskSounds.ts` (con pruebas en `npm test --workspace=apps/web`):
+
+- Completar (`task-complete`; `all-done` si era la última pendiente de Mi día), desmarcar, crear, marcar pasos, estrella, añadir a Mi día, archivar/cancelar, eliminar, deshacer y errores de una acción.
+- Avisos push con la app abierta: el service worker avisa a la pestaña visible y suena `reminder` o `task-overdue` (la notificación usa el sonido del sistema).
+- En la barra lateral, «Sonidos de la app»: activar, volumen, «Probar» y el toque opcional al abrir paneles (apagado por defecto). Se guarda por dispositivo.
 
 ## Conector de Claude (MCP)
 

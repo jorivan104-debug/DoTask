@@ -11,6 +11,8 @@ export interface PushPayload {
   url: string;
   /** Notificaciones con el mismo tag se reemplazan en el dispositivo. */
   tag?: string;
+  /** reminder | overdue | digest | test: la app abierta elige el sonido con esto. */
+  kind?: string;
 }
 
 /** El servicio de push respondió que la suscripción ya no existe. */

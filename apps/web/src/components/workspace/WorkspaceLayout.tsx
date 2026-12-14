@@ -9,6 +9,7 @@ import AppSidebar from '../sidebar/AppSidebar';
 import TaskDetailPanel from '../task-detail/TaskDetailPanel';
 import NotificationBell from '../notifications/NotificationBell';
 import { useSyncTimezone } from '../../hooks/useNotifications';
+import { useAppSounds } from '../../hooks/useAppSounds';
 import UndoToaster from '../common/UndoToaster';
 import { TASK_PARAM } from '../tasks/TaskRow';
 
@@ -24,6 +25,7 @@ export default function WorkspaceLayout() {
   const openTaskId = params.get(TASK_PARAM);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   useSyncTimezone();
+  useAppSounds();
   const closeTask = () => {
     const next = new URLSearchParams(params);
     next.delete(TASK_PARAM);

@@ -8,6 +8,7 @@ import SmartListNav from './SmartListNav';
 import ProjectTree from './ProjectTree';
 import NewProjectForm from './NewProjectForm';
 import NotificationToggle from './NotificationToggle';
+import SoundSettings from './SoundSettings';
 
 type Props = {
   workspaceId: string;
@@ -104,6 +105,7 @@ export default function AppSidebar({ workspaceId, selectedProjectId, onNavigate 
 
       <div className="border-t border-gray-100 p-2">
         <NotificationToggle />
+        <SoundSettings />
       </div>
     </div>
   );
