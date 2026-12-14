@@ -496,6 +496,7 @@ DoTask/
 4. **Redis**: cache de lectura (las notificaciones ya no dependen de Redis, ver 5).
 6. **Tareas estilo To Do** (✅ listo): sin hitos; pasos, estados de To Do, importancia, inicio, repetición, categorías por espacio, archivos de Google Drive y chats de Claude vinculados; panel de detalle a la derecha (pantalla completa en el celular); conector MCP con edición y completado.
 5. **Experiencia To Do** (✅ listo): barra lateral con listas inteligentes (Mi día, Importante, Planeado, Asignado a mí, Tareas) y contadores, árbol de proyectos plegable con búsqueda, panel móvil; Mi día con sugerencias; alertas push de recordatorios y tareas vencidas.
+7. **Fase 7 unificada** (✅ lista en `main`, PR #11 a #20): kit de sonidos con ajustes; identidad visual; archivar, cancelar y Papelera de 30 días (solo dueño y administradores eliminan proyectos) y archivar listas; calendario estilo Google (C1 vistas y bloques de tareas, C2 vista Hoy, C3 repeticiones y avisos, C4 herramientas para Claude, C5 ver eventos de Google y copiar eventos a Google); fechas en lenguaje natural al agregar tareas; ordenar arrastrando tareas, pasos y Mi día y mover tareas a otra lista. Ver el README para el detalle de cada función.
 
 ---
 
