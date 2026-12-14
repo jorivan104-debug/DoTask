@@ -114,6 +114,15 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - Repeticiones, con el mismo formato que las tareas: «cada día», «cada lunes», «todos los martes y jueves», «de lunes a viernes», «cada 2 semanas», «cada mes el 5», «cada año».
 - `src/lib/naturalDate.ts` usa reglas propias y chrono-node (es). Se carga en su propio archivo, aparte del resto. Sus pruebas son una tabla de frases.
 
+## Ordenar arrastrando
+
+- **Tareas de una lista**: se arrastran para cambiar su orden, que ven todos los del espacio. Las completadas no se mueven.
+- **Mi día**: tiene su orden propio y personal; una tarea nueva en Mi día queda al final.
+- **Pasos**: se ordenan con el asa que aparece a la izquierda de cada paso.
+- **Mover a otra lista**: soltar una tarea sobre una lista de la barra lateral la mueve allí, con aviso y «Deshacer».
+- Con ratón hay que desplazar 6 px (un clic sigue abriendo la tarea); con el dedo, mantener pulsado un momento; con teclado, enfocar la fila y usar espacio y flechas.
+- API: `PUT lists/:lid/order`, `PUT tasks/:id/steps/order` y `PUT my-day/order` (`{ day, ids }`). El orden se guarda en `sort_order`; el de Mi día, en `my_day_entries.sort_order` (migración `20261216120000_orden_mi_dia`). Interfaz con dnd-kit (`components/dnd/`).
+
 ## Calendario
 
 Calendario estilo Google en `/workspaces/:id/calendario` (ítem «Calendario» de la barra lateral), con FullCalendar (plugins MIT, cargado solo al abrirlo):

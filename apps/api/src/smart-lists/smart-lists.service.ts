@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { DayContext, SmartListKind } from '@dotask/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -61,6 +61,11 @@ export class SmartListsService {
           : [{ dueAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
       take: 500,
     });
+    // Mi día tiene su propio orden (arrastrando); a igual orden, el de siempre.
+    if (kind === 'my-day') {
+      const order = (t: (typeof tasks)[number]) => t.myDayEntries[0]?.sortOrder ?? 0;
+      tasks.sort((a, b) => order(a) - order(b));
+    }
     return tasks.map((t) => toTaskSummary(t, ctx.day));
   }
 
@@ -152,12 +157,29 @@ export class SmartListsService {
 
   async addToMyDay(workspaceId: string, userId: string, taskId: string, day: string) {
     await this.assertTaskInWorkspace(workspaceId, taskId);
+    const dbDay = toDbDay(day);
+    const current = await this.prisma.myDayEntry.findUnique({ where: { userId_taskId: { userId, taskId } }, select: { day: true } });
+    if (current?.day.getTime() === dbDay.getTime()) return { taskId, day, inMyDay: true };
+    // Lo que se añade va al final de Mi día.
+    const last = await this.prisma.myDayEntry.aggregate({ where: { userId, day: dbDay }, _max: { sortOrder: true } });
+    const sortOrder = (last._max.sortOrder ?? -1) + 1;
     await this.prisma.myDayEntry.upsert({
       where: { userId_taskId: { userId, taskId } },
-      create: { userId, taskId, day: toDbDay(day) },
-      update: { day: toDbDay(day) },
+      create: { userId, taskId, day: dbDay, sortOrder },
+      update: { day: dbDay, sortOrder },
     });
     return { taskId, day, inMyDay: true };
+  }
+
+  /** Nuevo orden de Mi día (al arrastrar). Las ids deben estar en Mi día de ese día. */
+  async reorderMyDay(userId: string, day: string, ids: string[]) {
+    const dbDay = toDbDay(day);
+    const count = await this.prisma.myDayEntry.count({ where: { userId, day: dbDay, taskId: { in: ids } } });
+    if (count !== ids.length) throw new BadRequestException('Alguna tarea no está en Mi día');
+    await this.prisma.$transaction(
+      ids.map((taskId, sortOrder) => this.prisma.myDayEntry.update({ where: { userId_taskId: { userId, taskId } }, data: { sortOrder } })),
+    );
+    return { day, ids };
   }
 
   async removeFromMyDay(workspaceId: string, userId: string, taskId: string) {

@@ -14,6 +14,9 @@ import UndoToaster from '../common/UndoToaster';
 import Logo from '../brand/Logo';
 import CelebrationHost from '../feedback/CelebrationHost';
 import { TASK_PARAM } from '../tasks/TaskRow';
+import DragProvider, { type MoveTask } from '../dnd/DragProvider';
+import { useUpdateTask } from '../../hooks/useSmartLists';
+import { showUndo } from '../../lib/undo';
 
 const COLLAPSED_KEY = 'dotask.sidebar.collapsed';
 
@@ -28,6 +31,20 @@ export default function WorkspaceLayout() {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   useSyncTimezone();
   useAppSounds();
+  const updateTask = useUpdateTask(workspaceId);
+  /** Tarea soltada sobre otra lista de la barra lateral. */
+  const moveTask = ({ taskId, title, fromListId, toListId, toListName }: MoveTask) => {
+    updateTask.mutate(
+      { taskId, patch: { listId: toListId } },
+      {
+        onSuccess: () =>
+          showUndo(`«${title}» se movió a ${toListName}`, () =>
+            updateTask.mutateAsync({ taskId, patch: { listId: fromListId } }),
+          ),
+        onError: () => showUndo(`No se pudo mover «${title}».`),
+      },
+    );
+  };
   const closeTask = () => {
     const next = new URLSearchParams(params);
     next.delete(TASK_PARAM);
@@ -94,6 +111,7 @@ export default function WorkspaceLayout() {
         </div>
       </header>
 
+      <DragProvider onMoveTask={moveTask}>
       <div className="flex min-h-0 flex-1">
         {!collapsed && (
           <aside className="hidden w-72 shrink-0 border-r border-gray-200 md:block">
@@ -138,6 +156,7 @@ export default function WorkspaceLayout() {
           </div>
         )}
       </div>
+      </DragProvider>
       <UndoToaster />
       <CelebrationHost />
     </div>

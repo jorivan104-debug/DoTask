@@ -299,6 +299,8 @@ model MyDayEntry {
   userId    String   @map("user_id") @db.Uuid
   taskId    String   @map("task_id") @db.Uuid
   day       DateTime @db.Date
+  /// Orden propio de Mi día (se reordena arrastrando).
+  sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

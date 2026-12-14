@@ -5,6 +5,7 @@ import { type TaskPatch, useNavigation, useToggleMyDay, useUpdateTask } from '..
 import { useTaskDetail, useTaskDetailActions, type TaskDetail } from '../../hooks/useTaskDetail';
 import { formatShortDate } from '../../lib/day';
 import StepsSection from './StepsSection';
+import { useReorderSteps } from '../../hooks/useReorder';
 import DateRows from './DateRows';
 import RepeatRow from './RepeatRow';
 import CategoriesRow from './CategoriesRow';
@@ -47,6 +48,7 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
   const update = useUpdateTask(workspaceId);
   const toggleMyDay = useToggleMyDay(workspaceId, ctx);
   const actions = useTaskDetailActions(workspaceId, task.id);
+  const reorderSteps = useReorderSteps(workspaceId, task.id);
   const navQ = useNavigation(workspaceId);
   const [title, setTitle] = useState<string | null>(null);
   const [notes, setNotes] = useState<string | null>(null);
@@ -154,6 +156,8 @@ function DetailBody({ workspaceId, task, onClose }: { workspaceId: string; task:
             onAdd={(t) => actions.addStep.mutateAsync(t)}
             onUpdate={(stepId, p) => actions.updateStep.mutate({ stepId, patch: p })}
             onRemove={(stepId) => actions.removeStep.mutate(stepId)}
+            containerId={`steps:${task.id}`}
+            onReorder={readOnly ? undefined : (ids) => reorderSteps.mutate(ids)}
           />
         </div>
 

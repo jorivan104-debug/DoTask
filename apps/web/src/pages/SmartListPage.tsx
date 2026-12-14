@@ -4,6 +4,7 @@ import { Lightbulb } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useDayContext } from '../hooks/useDayContext';
 import { useSmartList } from '../hooks/useSmartLists';
+import { useReorderMyDay } from '../hooks/useReorder';
 import { endOfToday, formatLongDate } from '../lib/day';
 import { smartListByKind, type SmartListKind } from '../lib/smartLists';
 import AddTaskBar from '../components/tasks/AddTaskBar';
@@ -18,6 +19,7 @@ export default function SmartListPage({ kind }: { kind: SmartListKind }) {
   const ctx = useDayContext();
   const def = smartListByKind(kind);
   const listQ = useSmartList(workspaceId, kind, ctx);
+  const reorderMyDay = useReorderMyDay(workspaceId, ctx);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const isMyDay = kind === 'my-day';
@@ -78,6 +80,7 @@ export default function SmartListPage({ kind }: { kind: SmartListKind }) {
               groupByDue={kind === 'planned'}
               hideMyDayTag={isMyDay}
               emptyText={def.emptyText}
+              reorder={isMyDay ? { containerId: 'my-day', onReorder: (ids) => reorderMyDay.mutate(ids) } : undefined}
             />
           )}
         </div>

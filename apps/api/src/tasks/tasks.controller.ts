@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -23,6 +24,8 @@ import {
   type UpdateTaskInput,
   archiveTaskSchema,
   type ArchiveTaskInput,
+  reorderSchema,
+  type ReorderInput,
 } from '@dotask/shared';
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
@@ -163,5 +166,29 @@ export class TasksController {
   ) {
     await this.workspaces.assertMembership(wid, user.id);
     await this.service.removeLink(id, rid, wid);
+  }
+
+  /** Nuevo orden de las tareas de una lista (arrastrando). */
+  @Put('lists/:lid/order')
+  async reorderTasks(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('lid', ParseUUIDPipe) lid: string,
+    @Body(new ZodValidationPipe(reorderSchema)) body: ReorderInput,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.reorderTasks(lid, wid, body.ids);
+  }
+
+  /** Nuevo orden de los pasos de una tarea. */
+  @Put('tasks/:id/steps/order')
+  async reorderSteps(
+    @Param('wid', ParseUUIDPipe) wid: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(reorderSchema)) body: ReorderInput,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.workspaces.assertMembership(wid, user.id);
+    return this.service.reorderSteps(id, wid, body.ids);
   }
 }
