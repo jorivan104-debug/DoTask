@@ -34,6 +34,8 @@ const EVENT_SELECT = {
   reminders: true,
   taskId: true,
   source: true,
+  /** Id de la copia en Google Calendar (si se copió). */
+  externalId: true,
   task: { select: { id: true, title: true, status: true, completedAt: true, list: { select: { id: true, name: true } } } },
 } satisfies Prisma.CalendarEventSelect;
 

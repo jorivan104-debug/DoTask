@@ -164,6 +164,10 @@
 .dt-calendar .dt-done {
   opacity: 0.6;
 }
+.dt-calendar .dt-google {
+  cursor: pointer;
+  border-left-width: 3px !important;
+}
 .dt-calendar .dt-due {
   border-style: dotted !important;
 }

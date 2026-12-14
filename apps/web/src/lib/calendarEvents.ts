@@ -30,6 +30,8 @@ export interface CalendarEventDto {
   reminders: number[];
   taskId: string | null;
   source: string;
+  /** Id de la copia en Google Calendar, si se copió. */
+  externalId?: string | null;
   task: { id: string; title: string; status: string; completedAt: string | null; list: { id: string; name: string } } | null;
 }
 
@@ -48,7 +50,7 @@ export interface CalendarRangeDto {
   tasks: DueTaskDto[];
 }
 
-export type CalendarItemKind = 'event' | 'block' | 'due-task';
+export type CalendarItemKind = 'event' | 'block' | 'due-task' | 'google';
 
 export interface CalendarItem {
   id: string;
@@ -69,6 +71,8 @@ export interface CalendarItem {
     completed: boolean;
     calendarId?: string;
     recurring?: boolean;
+    /** Eventos de Google: enlace para abrirlos allí. */
+    htmlLink?: string | null;
   };
 }
 
@@ -238,4 +242,40 @@ export function shortcutFor(key: string): CalendarShortcut | null {
     default:
       return null;
   }
+}
+
+/** Casilla del calendario de Google en «Mis calendarios». */
+export const GOOGLE_CALENDAR = 'google';
+
+export interface GoogleEventDto {
+  id: string;
+  title: string;
+  location: string | null;
+  startAt: string;
+  endAt: string;
+  allDay: boolean;
+  busy: boolean;
+  htmlLink: string | null;
+}
+
+/**
+ * Eventos de Google: solo lectura (se cambian en Google). Se omiten las copias de
+ * eventos de DoTask para no verlos dos veces.
+ */
+export function toGoogleItems(events: GoogleEventDto[], copiedIds: ReadonlySet<string> = new Set()): CalendarItem[] {
+  return events
+    .filter((e) => !copiedIds.has(e.id))
+    .map((e) => ({
+      id: `google-${e.id}`,
+      title: e.title,
+      start: e.startAt,
+      end: e.endAt,
+      allDay: e.allDay,
+      backgroundColor: '#e8f0fe',
+      borderColor: '#1a73e8',
+      textColor: '#174ea6',
+      editable: false,
+      classNames: ['dt-google'],
+      extendedProps: { kind: 'google', completed: false, htmlLink: e.htmlLink },
+    }));
 }

@@ -19,6 +19,7 @@ import { SmartListsModule } from './smart-lists/smart-lists.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { TrashModule } from './trash/trash.module';
+import { GoogleCalendarModule } from './google-calendar/google-calendar.module';
 import { DEFAULT_THROTTLE } from './common/throttle';
 
 @Module({
@@ -42,6 +43,7 @@ import { DEFAULT_THROTTLE } from './common/throttle';
     NotificationsModule,
     CalendarModule,
     TrashModule,
+    GoogleCalendarModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

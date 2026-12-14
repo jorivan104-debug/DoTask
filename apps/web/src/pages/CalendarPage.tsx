@@ -7,6 +7,9 @@ import { CalendarDays, ListTodo } from 'lucide-react';
 import CalendarView from '../components/calendar/CalendarView';
 import TodayTasksPanel from '../components/calendar/TodayTasksPanel';
 import CalendarList from '../components/calendar/CalendarList';
+import GoogleCalendarSection from '../components/calendar/GoogleCalendarSection';
+import { useGoogleCalendarActions, useGoogleCalendarStatus, useGoogleEvents } from '../hooks/useGoogleCalendar';
+import { showUndo } from '../lib/undo';
 import EventDialog, { type EventDraft } from '../components/calendar/EventDialog';
 import RecurringScopeDialog from '../components/calendar/RecurringScopeDialog';
 import { TASK_PARAM } from '../components/tasks/TaskRow';
@@ -16,6 +19,8 @@ import { DESKTOP_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import {
   CALENDAR_VIEWS,
   DEFAULT_BLOCK_MS,
+  GOOGLE_CALENDAR,
+  toGoogleItems,
   shortcutFor,
   toCalendarItems,
   type CalendarEventDto,
@@ -48,14 +53,24 @@ export default function CalendarPage() {
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [mobileTab, setMobileTab] = useState<'calendar' | 'tasks'>('calendar');
   const [pending, setPending] = useState<PendingScope | null>(null);
-  const [, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();
 
   const q = useCalendarRange(workspaceId, range?.from ?? null, range?.to ?? null);
   const actions = useCalendarActions(workspaceId);
   const updateTask = useUpdateTask(workspaceId);
   const data = q.data;
 
-  const items = useMemo(() => (data ? toCalendarItems(data, hidden) : []), [data, hidden]);
+  const google = useGoogleCalendarStatus();
+  const googleOn = !!google.data?.connected && !hidden.has(GOOGLE_CALENDAR);
+  const googleQ = useGoogleEvents(range?.from ?? null, range?.to ?? null, googleOn);
+  const googleActions = useGoogleCalendarActions(workspaceId);
+
+  const items = useMemo(() => {
+    const own = data ? toCalendarItems(data, hidden) : [];
+    if (!googleOn || !googleQ.data) return own;
+    const copied = new Set((data?.events ?? []).flatMap((e) => (e.externalId ? [e.externalId] : [])));
+    return [...own, ...toGoogleItems(googleQ.data.events, copied)];
+  }, [data, hidden, googleOn, googleQ.data]);
   const scheduled = useMemo(() => new Set((data?.events ?? []).flatMap((e) => (e.taskId ? [e.taskId] : []))), [data]);
   const dialogOpen = !!editing || !!draft || !!pending;
 
@@ -77,6 +92,28 @@ export default function CalendarPage() {
       }),
     [setParams],
   );
+
+  // Vuelta de Google tras conectar (?google=conectado|cancelado|error|no-disponible).
+  const googleResult = params.get('google');
+  const googleShown = useRef<string | null>(null);
+  useEffect(() => {
+    if (!googleResult || googleShown.current === googleResult) return;
+    googleShown.current = googleResult;
+    const messages: Record<string, string> = {
+      conectado: 'Google Calendar quedó conectado.',
+      cancelado: 'No se conectó Google Calendar.',
+      'no-disponible': 'Google Calendar no está disponible en este servidor.',
+    };
+    showUndo(messages[googleResult] ?? 'No se pudo conectar Google Calendar. Inténtalo de nuevo.');
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete('google');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [googleResult, setParams]);
 
   // Atajos de teclado de Google Calendar (fuera de campos de texto y ventanas).
   useEffect(() => {
@@ -105,8 +142,12 @@ export default function CalendarPage() {
   };
 
   const onEventClick = (arg: EventClickArg) => {
-    const { kind, taskId } = arg.event.extendedProps;
+    const { kind, taskId, htmlLink } = arg.event.extendedProps;
     if (kind === 'due-task' && taskId) return openTask(taskId);
+    if (kind === 'google') {
+      if (htmlLink) window.open(htmlLink, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const event = findEvent(arg.event.extendedProps);
     if (event) setEditing(event);
   };
@@ -172,6 +213,16 @@ export default function CalendarPage() {
     <div className="flex min-h-0 flex-col gap-6">
       <TodayTasksPanel workspaceId={workspaceId} scheduledTaskIds={scheduled} />
       {data && <CalendarList calendars={data.calendars} hidden={hidden} onToggle={toggleHidden} />}
+      {google.data && (
+        <GoogleCalendarSection
+          status={google.data}
+          visible={!hidden.has(GOOGLE_CALENDAR)}
+          onToggle={() => toggleHidden(GOOGLE_CALENDAR)}
+          needsReconnect={googleQ.data?.error === 'reconnect'}
+          onDisconnect={() => googleActions.disconnect.mutate()}
+          disconnecting={googleActions.disconnect.isPending}
+        />
+      )}
     </div>
   );
 
@@ -234,6 +285,19 @@ export default function CalendarPage() {
             close();
             openTask(taskId);
           }}
+          onCopyToGoogle={
+            editing && google.data?.connected
+              ? () =>
+                  googleActions.copy.mutate(editing.id, {
+                    onSuccess: (r) => {
+                      close();
+                      showUndo(r.updated ? `«${editing.title}» se actualizó en Google Calendar` : `«${editing.title}» se copió a Google Calendar`);
+                    },
+                    onError: (err) => showUndo(err instanceof Error ? err.message : 'No se pudo copiar a Google.'),
+                  })
+              : undefined
+          }
+          copyingToGoogle={googleActions.copy.isPending}
           onClose={close}
         />
       )}

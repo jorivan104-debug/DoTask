@@ -12,7 +12,7 @@ import type {
   EventContentArg,
   EventDropArg,
 } from '@fullcalendar/core';
-import { Check, Repeat } from 'lucide-react';
+import { Check, ExternalLink, Repeat } from 'lucide-react';
 import type { CalendarItem } from '../../lib/calendarEvents';
 
 type Props = {
@@ -33,6 +33,15 @@ const CalendarView = forwardRef<FullCalendar, Props>(function CalendarView(
 ) {
   const renderContent = (arg: EventContentArg) => {
     const { kind, taskId, completed, recurring } = arg.event.extendedProps as CalendarItem['extendedProps'];
+    if (kind === 'google') {
+      return (
+        <div className="min-w-0 overflow-hidden px-1 leading-tight" title="Evento de Google Calendar">
+          <ExternalLink className="mr-0.5 inline h-3 w-3 align-[-2px]" aria-label="De Google" />
+          <span className="font-medium">{arg.event.title}</span>
+          {arg.timeText && <span className="ml-1 opacity-80">{arg.timeText}</span>}
+        </div>
+      );
+    }
     if (kind === 'event') {
       return (
         <div className="min-w-0 overflow-hidden px-1 leading-tight">

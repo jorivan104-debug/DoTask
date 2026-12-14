@@ -136,6 +136,16 @@ Calendario estilo Google en `/workspaces/:id/calendario` (ítem «Calendario» d
 - **Avisos de eventos** («Al empezar», 5, 10 o 30 min, 1 h o 1 día antes): push y campana, con el sonido `reminder`. Los revisa cada minuto `EventAlertsService` y cada aviso queda en `calendar_event_notifications`, así que nunca se repite. Calendario personal: avisa a su dueño; del espacio: a todos los miembros.
 - API: `GET …/calendar?from&to` (devuelve cada repetición con `occurrenceStart`), `GET|POST …/calendars`, `POST …/events`, `PATCH …/events/:id` (con `scope` y `occurrenceStart` para las repeticiones), `DELETE …/events/:id?scope&occurrenceStart`, `POST …/tasks/:id/schedule`. Migración `20261214120000_calendario` (aditiva).
 
+
+### Google Calendar (C5)
+
+- En la columna del calendario, **«Conectar Google Calendar»** pide a Google el permiso `calendar.events`. Cada persona conecta su propia cuenta.
+- Los eventos del calendario principal de Google salen en azul y en **solo lectura**; al hacer clic se abren en Google. Se muestran u ocultan con su casilla.
+- En un evento de DoTask, **«Copiar a Google»** lo crea en Google con su repetición, avisos y un enlace a DoTask. Si ya se copió, el botón dice **«Actualizar en Google»** y cambia esa copia. Las copias no salen dos veces.
+- El refresh token se guarda **cifrado** (AES-256-GCM, clave derivada de `SESSION_SECRET`) en `google_calendar_links` (migración `20261217120000_google_calendar`). «Desconectar» revoca el permiso en Google y borra el token.
+- Usa el mismo cliente OAuth y la misma URL de retorno que el inicio de sesión (`GOOGLE_REDIRECT_URI`): no hay variables nuevas. En Google Cloud hay que **activar la Google Calendar API** y añadir el permiso `…/auth/calendar.events` a la pantalla de consentimiento. Mientras la app de Google esté en modo de prueba, solo los usuarios de prueba pueden conectar.
+- API: `GET /v1/google-calendar`, `GET /v1/google-calendar/connect`, `GET /v1/google-calendar/events`, `DELETE /v1/google-calendar` y `POST /v1/workspaces/:wid/calendar/events/:id/google`.
+
 ## Identidad visual
 
 Logo con destello (`branding/`, `components/brand/`), paleta de la guía como variables de Tailwind en `src/index.css` (`bg-brand`, `text-ink`, `bg-spark`…), íconos de la PWA y de Android, y celebración (`components/feedback/`) cuando se completa todo Mi día, junto con el sonido `all-done`.
