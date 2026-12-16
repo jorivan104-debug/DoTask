@@ -18,6 +18,12 @@ export interface QuickAdd {
   recurrence: Recurrence | null;
   /** Fragmentos del texto reconocidos (para resaltarlos o explicarlos). */
   matches: string[];
+  /** Si se escribió el día («mañana», «el viernes»…), no solo una hora o una repetición. */
+  dateGiven?: boolean;
+  /** Todo el texto era una fecha («mañana»): no se interpretó nada. */
+  onlyDate?: boolean;
+  /** Si la hora traía «am/pm» o «de la tarde»: sin eso, «a las 3» es ambiguo. */
+  meridiem?: boolean;
 }
 
 const L = '[\\p{L}\\d]';
@@ -162,8 +168,10 @@ export function parseQuickAdd(input: string, now = new Date()): QuickAdd {
   }
 
   const t = parseTime(text);
+  let meridiem = false;
   if (t) {
     time = { hour: t.hour, minute: t.minute };
+    meridiem = /[ap]\.?\s?m|de la/iu.test(t.match[0]);
     matches.push(t.match[0]);
     text = cut(text, t.match.index, t.match[0].length);
   }
@@ -185,6 +193,7 @@ export function parseQuickAdd(input: string, now = new Date()): QuickAdd {
     }
   }
 
+  const dateGiven = !!due;
   if (recurrence && !due) due = firstOccurrence(recurrence, today, monthDay);
   // Solo una hora: hoy si aún no pasó; si no, mañana.
   if (time && !due) {
@@ -194,8 +203,8 @@ export function parseQuickAdd(input: string, now = new Date()): QuickAdd {
 
   const title = tidy(text);
   // Si todo era fecha («mañana»), mejor no interpretar nada: el título no puede quedar vacío.
-  if (!title) return { title: input.trim(), due: null, time: null, recurrence: null, matches: [] };
-  return { title, due, time, recurrence, matches };
+  if (!title) return { title: input.trim(), due: null, time: null, recurrence: null, matches: [], onlyDate: true };
+  return { title, due, time, recurrence, matches, dateGiven, meridiem };
 }
 
 /** Los campos de la tarea: vence al final del día; la hora, si la hay, es el aviso. */
@@ -226,6 +235,130 @@ export function describeQuickAdd(parsed: QuickAdd, now = new Date()): string | n
         : parsed.due.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
   const parts = [`Vence ${day}`];
   if (parsed.time) parts.push(`aviso ${pad(parsed.time.hour)}:${pad(parsed.time.minute)}`);
+  if (parsed.recurrence) parts.push(`se repite: ${describeRecurrence(parsed.recurrence).toLowerCase()}`);
+  return parts.join(' · ');
+}
+
+
+/* ---------------------------------------------------------------------------------------
+ * «Crear evento» del calendario: «Reunión mañana de 3 a 4pm», «Almuerzo el viernes a la 1»,
+ * «Yoga cada lunes 7am». Usa el mismo intérprete y añade rangos de horas.
+ * ------------------------------------------------------------------------------------- */
+
+export interface EventQuickAdd {
+  title: string;
+  start: Date;
+  end: Date;
+  allDay: boolean;
+  recurrence: Recurrence | null;
+  matches: string[];
+}
+
+/** El hueco donde se abrió la ventana: da el día y la duración si el texto no los dice. */
+export interface EventSlot {
+  start: Date;
+  end: Date;
+  allDay: boolean;
+}
+
+const MERIDIEM = '(a\\.?\\s?m\\.?|p\\.?\\s?m\\.?|de la (?:mañana|manana|tarde|noche|madrugada))';
+const HM = '(\\d{1,2})(?::(\\d{2}))?';
+
+function withMeridiem(hour: number, meridiem: string): number {
+  const m = plain(meridiem);
+  const pm = /^p/.test(m) || m.includes('tarde') || m.includes('noche');
+  if (pm && hour < 12) return hour + 12;
+  if (!pm && hour === 12) return 0;
+  return hour;
+}
+
+/** Sin «am/pm», una hora de 1 a 6 casi siempre es de la tarde para una cita («de 3 a 4»). */
+const guessPm = (hour: number) => (hour >= 1 && hour < 7 ? hour + 12 : hour);
+
+function parseTimeRange(text: string): { start: number; end: number; match: RegExpExecArray } | null {
+  const rules = [
+    word(`(?:de|desde) (?:las |la )?${HM}\\s*${MERIDIEM}? (?:a|hasta) (?:las |la )?${HM}\\s*${MERIDIEM}?`),
+    word(`${HM}\\s*${MERIDIEM}?\\s*[-–]\\s*${HM}\\s*${MERIDIEM}?`),
+  ];
+  for (const [i, regex] of rules.entries()) {
+    const m = regex.exec(text);
+    if (!m) continue;
+    const [h1, m1, mer1, h2, m2, mer2] = [Number(m[1]), Number(m[2] ?? 0), m[3], Number(m[4]), Number(m[5] ?? 0), m[6]];
+    // «3-4» suelto puede ser cualquier cosa: con guion se exige «:» o «am/pm».
+    if (i === 1 && !m[2] && !m[5] && !mer1 && !mer2) continue;
+    if (h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59) continue;
+    let end = mer2 ? withMeridiem(h2, mer2) : h2;
+    let start: number;
+    if (mer1) start = withMeridiem(h1, mer1);
+    else if (mer2) {
+      // «de 3 a 4pm» → 15:00; «de 11 a 1pm» → 11:00.
+      const same = withMeridiem(h1, mer2);
+      start = same * 60 + m1 < end * 60 + m2 ? same : h1;
+    } else {
+      start = guessPm(h1);
+      if (end * 60 + m2 <= start * 60 + m1 && end < 12) end += 12;
+    }
+    return { start: start * 60 + m1, end: end * 60 + m2, match: m };
+  }
+  return null;
+}
+
+const atMinutes = (day: Date, minutes: number) =>
+  new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minutes / 60), minutes % 60);
+
+/**
+ * Interpreta el título de un evento nuevo. Devuelve null si no reconoce nada.
+ * Sin día escrito se usa el del hueco; sin fin, la duración del hueco (1 h si era «Todo el día»).
+ */
+export function parseEventQuickAdd(input: string, slot: EventSlot, now = new Date()): EventQuickAdd | null {
+  let text = input;
+  const range = parseTimeRange(text);
+  if (range) text = cut(text, range.match.index, range.match[0].length);
+  const parsed = parseQuickAdd(text, now);
+  const nothing = !range && !parsed.due && !parsed.time && !parsed.recurrence;
+  if (nothing || parsed.onlyDate || !tidy(text)) return null;
+
+  const matches = [...(range ? [range.match[0]] : []), ...parsed.matches];
+  // Día: el escrito, el primero de la repetición o el del hueco.
+  let day = parsed.dateGiven || parsed.recurrence ? parsed.due! : startOfDay(slot.start);
+  // «mañana … cada lunes»: la serie empieza el primer lunes desde ese día.
+  const weekdays = parsed.recurrence?.pattern.daysOfWeek;
+  if (weekdays?.length) for (let i = 0; i < 7 && !weekdays.includes(WEEKDAY_INDEX[day.getDay()]!); i++) day = addDays(day, 1);
+  const slotMinutes = Math.max(15, Math.round((slot.end.getTime() - slot.start.getTime()) / 60_000));
+  const duration = slot.allDay ? 60 : slotMinutes;
+
+  if (range) {
+    const start = atMinutes(day, range.start);
+    let end = atMinutes(day, range.end);
+    if (end <= start) end = atMinutes(addDays(day, 1), range.end); // «de 10pm a 2am»
+    return { title: parsed.title, start, end, allDay: false, recurrence: parsed.recurrence, matches };
+  }
+  if (parsed.time) {
+    const hour = parsed.meridiem ? parsed.time.hour : guessPm(parsed.time.hour);
+    const start = atMinutes(day, hour * 60 + parsed.time.minute);
+    return { title: parsed.title, start, end: new Date(start.getTime() + duration * 60_000), allDay: false, recurrence: parsed.recurrence, matches };
+  }
+  // Solo el día: se conserva la hora del hueco (o «Todo el día»).
+  if (slot.allDay) {
+    const days = Math.max(1, Math.round((startOfDay(slot.end).getTime() - startOfDay(slot.start).getTime()) / 86_400_000));
+    return { title: parsed.title, start: day, end: addDays(day, days), allDay: true, recurrence: parsed.recurrence, matches };
+  }
+  const start = atMinutes(day, slot.start.getHours() * 60 + slot.start.getMinutes());
+  return { title: parsed.title, start, end: new Date(start.getTime() + duration * 60_000), allDay: false, recurrence: parsed.recurrence, matches };
+}
+
+/** «mañana · 15:00–16:00 · se repite: cada semana: lun». */
+export function describeEventQuickAdd(parsed: EventQuickAdd, now = new Date()): string {
+  const today = startOfDay(now);
+  const diff = Math.round((startOfDay(parsed.start).getTime() - today.getTime()) / 86_400_000);
+  const day =
+    diff === 0
+      ? 'hoy'
+      : diff === 1
+        ? 'mañana'
+        : parsed.start.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+  const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const parts = [day, parsed.allDay ? 'todo el día' : `${hm(parsed.start)}–${hm(parsed.end)}`];
   if (parsed.recurrence) parts.push(`se repite: ${describeRecurrence(parsed.recurrence).toLowerCase()}`);
   return parts.join(' · ');
 }

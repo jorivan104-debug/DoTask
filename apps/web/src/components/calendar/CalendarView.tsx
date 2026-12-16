@@ -24,11 +24,13 @@ type Props = {
   onEventChange: (arg: EventDropArg | EventResizeDoneArg) => void;
   onTaskDrop: (arg: EventReceiveArg) => void;
   onToggleTask: (taskId: string, completed: boolean) => void;
+  /** Botón «Crear» (y atajo C): abre la ventana de evento nuevo. */
+  onCreate: () => void;
 };
 
 /** Calendario estilo Google: Día, 4 días, Semana, Mes y Agenda, con arrastrar y estirar. */
 const CalendarView = forwardRef<FullCalendar, Props>(function CalendarView(
-  { items, initialView, onRangeChange, onSelect, onEventClick, onEventChange, onTaskDrop, onToggleTask },
+  { items, initialView, onRangeChange, onSelect, onEventClick, onEventChange, onTaskDrop, onToggleTask, onCreate },
   ref,
 ) {
   const renderContent = (arg: EventContentArg) => {
@@ -80,7 +82,8 @@ const CalendarView = forwardRef<FullCalendar, Props>(function CalendarView(
       plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
       locale={esLocale}
       initialView={initialView}
-      headerToolbar={{ left: 'today prev,next title', center: '', right: 'timeGridDay,timeGridFourDay,timeGridWeek,dayGridMonth,listWeek' }}
+      customButtons={{ create: { text: '+ Crear', hint: 'Crear evento (C)', click: onCreate } }}
+      headerToolbar={{ left: 'create today prev,next title', center: '', right: 'timeGridDay,timeGridFourDay,timeGridWeek,dayGridMonth,listWeek' }}
       views={{ timeGridFourDay: { type: 'timeGrid', duration: { days: 4 }, buttonText: '4 días' }, listWeek: { buttonText: 'Agenda' } }}
       height="100%"
       nowIndicator

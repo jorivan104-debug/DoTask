@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CalendarPlus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarClock, CalendarPlus, Trash2, X } from 'lucide-react';
 import { blockUsage, EVENT_REMINDER_OPTIONS, formatMinutes, type CalendarDto, type CalendarEventDto } from '../../lib/calendarEvents';
 import { describeRecurrence, REPEAT_PRESETS } from '../../lib/recurrence';
 import { userTimeZone } from '../../lib/day';
@@ -28,6 +28,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const NO_REPEAT = '';
 const CURRENT_RULE = 'current';
+/** La repetición que se reconoció en el título. */
+const PARSED_RULE = 'parsed';
+
+type NaturalDate = typeof import('../../lib/naturalDate');
 
 /** Ventana rápida para crear o editar un evento, como la de Google Calendar. */
 export default function EventDialog({ calendars, event, draft, busy, onSave, onDelete, onOpenTask, onCopyToGoogle, copyingToGoogle, onClose }: Props) {
@@ -42,22 +46,67 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
   const [reminder, setReminder] = useState(String(event?.reminders?.[0] ?? (event ? '' : '10')));
   const initialRepeat = event?.recurrence ? CURRENT_RULE : NO_REPEAT;
   const [repeat, setRepeat] = useState(initialRepeat);
-  const invalid = !title.trim() || new Date(end) <= new Date(start);
+  /** Regla que muestra «Repetir» como actual: la del evento o una que vino del título. */
+  const [rule, setRule] = useState<Recurrence | null>(event?.recurrence ?? null);
+
+  // Evento nuevo: el título entiende fechas («Reunión mañana de 3 a 4pm»), como «Agregar una tarea».
+  const [natural, setNatural] = useState<NaturalDate | null>(null);
+  const [ignored, setIgnored] = useState<string | null>(null);
+  useEffect(() => {
+    if (!event) void import('../../lib/naturalDate').then((mod) => setNatural(mod));
+  }, [event]);
+  const parsed = useMemo(
+    () => (natural && draft && title.trim() && ignored !== title ? natural.parseEventQuickAdd(title, draft) : null),
+    [natural, draft, title, ignored],
+  );
+  const preview = parsed && natural ? natural.describeEventQuickAdd(parsed) : null;
+
+  // Lo que se ve y se guarda: lo reconocido manda mientras no se ignore.
+  const shown = parsed
+    ? {
+        title: parsed.title,
+        start: toLocalInput(parsed.start),
+        end: toLocalInput(parsed.end),
+        allDay: parsed.allDay,
+        repeat: parsed.recurrence ? PARSED_RULE : repeat,
+      }
+    : { title: title.trim(), start, end, allDay, repeat };
+
+  /** Al tocar a mano un campo, lo reconocido se queda fijo y el título queda limpio. */
+  const freeze = () => {
+    if (!parsed) return;
+    setTitle(parsed.title);
+    setStart(toLocalInput(parsed.start));
+    setEnd(toLocalInput(parsed.end));
+    setAllDay(parsed.allDay);
+    if (parsed.recurrence) {
+      setRule(parsed.recurrence);
+      setRepeat(CURRENT_RULE);
+    }
+  };
+
+  const invalid = !shown.title || new Date(shown.end) <= new Date(shown.start);
   const isBlock = !!event?.taskId;
   const usage = event && isBlock && event.originalEndAt ? blockUsage(event) : null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (invalid) return;
-    const recurrenceChanged = repeat !== initialRepeat;
+    const recurrenceChanged = shown.repeat !== initialRepeat || rule !== (event?.recurrence ?? null);
     const recurrence: Recurrence | null =
-      repeat === CURRENT_RULE ? (event?.recurrence ?? null) : repeat === NO_REPEAT ? null : REPEAT_PRESETS[Number(repeat)]!.value;
+      shown.repeat === PARSED_RULE
+        ? parsed!.recurrence
+        : shown.repeat === CURRENT_RULE
+          ? rule
+          : shown.repeat === NO_REPEAT
+            ? null
+            : REPEAT_PRESETS[Number(shown.repeat)]!.value;
     onSave({
       calendarId,
-      title: title.trim(),
-      startAt: new Date(start).toISOString(),
-      endAt: new Date(end).toISOString(),
-      allDay,
+      title: shown.title,
+      startAt: new Date(shown.start).toISOString(),
+      endAt: new Date(shown.end).toISOString(),
+      allDay: shown.allDay,
       location: location.trim() || null,
       description: description.trim() || null,
       reminders: reminder ? [Number(reminder)] : [],
@@ -85,10 +134,28 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
           autoFocus
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Añade un título"
+          placeholder={event ? 'Añade un título' : 'Añade un título, p. ej. «Reunión mañana de 3 a 4pm»'}
           aria-label="Título"
           className="w-full border-b-2 border-gray-200 px-1 py-1.5 text-lg focus:border-blue-600 focus:outline-none"
         />
+        {preview && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" aria-live="polite">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-blue-800">
+              <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>{preview}</span>
+              <button
+                type="button"
+                onClick={() => setIgnored(title)}
+                aria-label="No es una fecha"
+                title="No es una fecha"
+                className="-mr-1 rounded-full p-0.5 hover:bg-blue-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+            <span className="min-w-0 truncate text-gray-500">«{parsed!.title}»</span>
+          </div>
+        )}
         {isBlock && (
           <div className="flex items-center gap-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900">
             <span className="flex-1">
@@ -103,17 +170,36 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
           </div>
         )}
         <label className="flex items-center gap-2 text-sm text-gray-700">
-          <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={shown.allDay}
+            onChange={(e) => {
+              freeze();
+              setAllDay(e.target.checked);
+            }}
+          />
           Todo el día
         </label>
         <div className="grid grid-cols-2 gap-2 text-sm">
           <label className="space-y-1">
             <span className="text-gray-500">Empieza</span>
-            <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} className="w-full rounded-md border border-gray-300 px-2 py-1.5" />
+            <input
+              type="datetime-local"
+              value={shown.start}
+              onChange={(e) => {
+                freeze();
+                setStart(e.target.value);
+              }} className="w-full rounded-md border border-gray-300 px-2 py-1.5" />
           </label>
           <label className="space-y-1">
             <span className="text-gray-500">Termina</span>
-            <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} className="w-full rounded-md border border-gray-300 px-2 py-1.5" />
+            <input
+              type="datetime-local"
+              value={shown.end}
+              onChange={(e) => {
+                freeze();
+                setEnd(e.target.value);
+              }} className="w-full rounded-md border border-gray-300 px-2 py-1.5" />
           </label>
         </div>
         <label className="block space-y-1 text-sm">
@@ -135,9 +221,17 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
         {!isBlock && (
           <label className="block space-y-1 text-sm">
             <span className="text-gray-500">Repetir</span>
-            <select value={repeat} onChange={(e) => setRepeat(e.target.value)} className="w-full rounded-md border border-gray-300 px-2 py-1.5">
+            <select
+              value={shown.repeat}
+              onChange={(e) => {
+                freeze();
+                setRepeat(e.target.value === PARSED_RULE ? CURRENT_RULE : e.target.value);
+              }}
+              className="w-full rounded-md border border-gray-300 px-2 py-1.5"
+            >
               <option value={NO_REPEAT}>No se repite</option>
-              {event?.recurrence && <option value={CURRENT_RULE}>{describeRecurrence(event.recurrence)}</option>}
+              {parsed?.recurrence && <option value={PARSED_RULE}>{describeRecurrence(parsed.recurrence)}</option>}
+              {!parsed?.recurrence && rule && <option value={CURRENT_RULE}>{describeRecurrence(rule)}</option>}
               {REPEAT_PRESETS.map((p, i) => (
                 <option key={p.label} value={String(i)}>
                   {p.label}
@@ -156,7 +250,7 @@ export default function EventDialog({ calendars, event, draft, busy, onSave, onD
             ))}
           </select>
         </label>
-        {new Date(end) <= new Date(start) && <p className="text-xs text-red-600">El fin debe ser posterior al inicio.</p>}
+        {new Date(shown.end) <= new Date(shown.start) && <p className="text-xs text-red-600">El fin debe ser posterior al inicio.</p>}
         <div className="flex items-center justify-end gap-2 pt-1">
           {onCopyToGoogle && event && (
             <button
