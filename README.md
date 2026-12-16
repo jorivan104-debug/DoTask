@@ -31,7 +31,7 @@ DoTask/
 
 - **Barra lateral estilo Microsoft To Do**: listas inteligentes con contadores (Mi día, Importante, Planeado, Asignado a mí, Tareas), proyectos plegables con sus listas, búsqueda, creación rápida de proyectos y listas, y panel deslizable en el celular.
 - **Mi día**: lista personal que se reinicia cada día, con panel de **Sugerencias** (pendientes de días anteriores, vencidas, para hoy, próximos 7 días, importantes).
-- **Alertas en todos los dispositivos**: recordatorios, tareas vencidas y un **resumen de la mañana** (por defecto a las 7:00 en la zona horaria del usuario). Se guardan en una bandeja (campana del encabezado) y llegan por Web Push al celular y al navegador. La app de Windows las muestra como notificaciones nativas, sigue en la bandeja del sistema al cerrar la ventana y puede iniciar con Windows. Las claves VAPID se generan solas si no se definen.
+- **Alertas en todos los dispositivos**: recordatorios, tareas vencidas y un **resumen de la mañana** (por defecto a las 7:00 en la zona horaria del usuario) con los eventos, bloques de tiempo y tareas del día y la primera cita; al tocarlo se abre la vista «Hoy» del calendario. Se guardan en una bandeja (campana del encabezado) y llegan por Web Push al celular y al navegador. La app de Windows las muestra como notificaciones nativas, sigue en la bandeja del sistema al cerrar la ventana y puede iniciar con Windows. Las claves VAPID se generan solas si no se definen.
 - **Archivar proyectos**: con confirmación de seguridad (hay que escribir el nombre). El proyecto y sus tareas quedan archivados (no completados), dejan de verse y avisar, y se pueden reactivar desde «Archivo». Solo un proyecto archivado puede eliminarse (en la app, el API y el conector).
 - **Panel de detalle de la tarea** como en To Do: pasos, Mi día, recordatorio, vencimiento, inicio, repetición, estado, responsable, categorías, archivos de Google Drive, chats de Claude y nota.
 - **Conector MCP** para que Claude revise, cree, edite y complete tareas.
@@ -112,6 +112,7 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 - Fechas: «hoy», «mañana», «pasado mañana», días de la semana («el viernes», «el próximo lunes»), «3 de enero», «15/1», «en 3 días», «dentro de 2 semanas».
 - Horas (quedan como aviso): «5pm», «17:00», «a las 9», «a las 5 de la tarde». Una hora sin fecha es para hoy o, si ya pasó, para mañana.
 - Repeticiones, con el mismo formato que las tareas: «cada día», «cada lunes», «todos los martes y jueves», «de lunes a viernes», «cada 2 semanas», «cada mes el 5», «cada año».
+- **«Crear evento»** del calendario entiende lo mismo y además rangos de horas: «Reunión mañana de 3 a 4pm», «Demo el viernes 15:00-16:30», «Taller de 11 a 1pm», «Yoga cada martes 7am». Muestra «mañana · 15:00–16:00» y llena Empieza, Termina y Repetir; sin día se usa el del hueco elegido y sin fin, su duración. Sin «am/pm», una hora de 1 a 6 se toma de la tarde. Si se cambia un campo a mano, lo reconocido queda fijo y el título queda limpio.
 - `src/lib/naturalDate.ts` usa reglas propias y chrono-node (es). Se carga en su propio archivo, aparte del resto. Sus pruebas son una tabla de frases.
 
 ## Ordenar arrastrando
@@ -127,9 +128,9 @@ Consultar [docs/PLAN-CONSTITUTIVO.md](docs/PLAN-CONSTITUTIVO.md) para el detalle
 
 Calendario estilo Google en `/workspaces/:id/calendario` (ítem «Calendario» de la barra lateral), con FullCalendar (plugins MIT, cargado solo al abrirlo):
 
-- Vistas Día («Hoy», por defecto), 4 días, Semana, Mes y Agenda. Atajos: `T` hoy, `D` día, `X` 4 días, `W` semana, `M` mes, `A` agenda, `J`/`K` siguiente/anterior.
+- Vistas Día («Hoy», por defecto), 4 días, Semana, Mes y Agenda. Atajos: `C` crear evento, `T` hoy, `D` día, `X` 4 días, `W` semana, `M` mes, `A` agenda, `J`/`K` siguiente/anterior.
 - **Tareas de hoy** a la izquierda (Mi día, las que vencen hoy y las vencidas): se completan con la casilla y se **arrastran al calendario** para reservarles tiempo (bloque de 1 h que se estira).
-- Eventos: clic o arrastre sobre un hueco para crear; arrastrar para mover; estirar para cambiar la duración; clic para editar o borrar.
+- Eventos: botón **«+ Crear»** (o la tecla `C`), clic o arrastre sobre un hueco para crear; arrastrar para mover; estirar para cambiar la duración; clic para editar o borrar.
 - Las tareas con vencimiento salen en «Todo el día». Los bloques de tarea tienen borde punteado y casilla; al completar la tarea se **recortan** a la hora real (el futuro se borra y el pasado queda igual).
 - Calendarios: «Mi calendario» (personal) y uno del espacio, con casillas para mostrar u ocultar.
 - **Repeticiones** (diaria, días laborables, semanal, mensual, anual; en la zona horaria del evento): al mover, editar o borrar una repetición se elige, como en Google, «Este evento», «Este evento y los siguientes» (parte la serie) o «Todos los eventos». Las excepciones se guardan en `calendar_event_exceptions`.

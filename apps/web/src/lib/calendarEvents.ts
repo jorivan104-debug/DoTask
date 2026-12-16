@@ -216,11 +216,26 @@ export type CalendarShortcut =
   | { type: 'view'; view: (typeof CALENDAR_VIEWS)[keyof typeof CALENDAR_VIEWS] }
   | { type: 'today' }
   | { type: 'prev' }
-  | { type: 'next' };
+  | { type: 'next' }
+  | { type: 'create' };
 
-/** T hoy, D día, X 4 días, W semana, M mes, A agenda, J/K siguiente/anterior. */
+/**
+ * Hueco para «Crear» sin hacer clic en el calendario, como en Google: la próxima hora en
+ * punto si se está viendo hoy; si no, las 9:00 del día que se está viendo. Dura 1 h.
+ */
+export function newEventSlot(viewDate: Date, now = new Date()): { start: Date; end: Date; allDay: boolean } {
+  const sameDay = viewDate.toDateString() === now.toDateString();
+  const start = sameDay
+    ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
+    : new Date(viewDate.getFullYear(), viewDate.getMonth(), viewDate.getDate(), 9);
+  return { start, end: new Date(start.getTime() + 3600_000), allDay: false };
+}
+
+/** C crear, T hoy, D día, X 4 días, W semana, M mes, A agenda, J/K siguiente/anterior. */
 export function shortcutFor(key: string): CalendarShortcut | null {
   switch (key.toLowerCase()) {
+    case 'c':
+      return { type: 'create' };
     case 't':
       return { type: 'today' };
     case 'd':

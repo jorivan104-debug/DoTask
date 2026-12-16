@@ -77,7 +77,21 @@ describe('shortcutFor', () => {
     expect(shortcutFor('x')).toEqual({ type: 'view', view: 'timeGridFourDay' });
     expect(shortcutFor('j')).toEqual({ type: 'next' });
     expect(shortcutFor('k')).toEqual({ type: 'prev' });
+    expect(shortcutFor('c')).toEqual({ type: 'create' });
     expect(shortcutFor('z')).toBeNull();
+  });
+});
+
+describe('newEventSlot', () => {
+  it('hoy: la próxima hora en punto; otro día: las 9:00', async () => {
+    const { newEventSlot } = await import('../calendarEvents');
+    const now = new Date(2026, 11, 14, 10, 20);
+    expect(newEventSlot(new Date(2026, 11, 14), now)).toEqual({
+      start: new Date(2026, 11, 14, 11),
+      end: new Date(2026, 11, 14, 12),
+      allDay: false,
+    });
+    expect(newEventSlot(new Date(2026, 11, 18), now).start).toEqual(new Date(2026, 11, 18, 9));
   });
 });
 

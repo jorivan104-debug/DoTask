@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { Recurrence } from '@dotask/shared';
+import { expandOccurrences } from '../calendar/occurrences';
 import { PrismaService } from '../prisma/prisma.service';
 import { activeTasksIn } from '../tasks/task-view';
 import { PushService } from './push.service';
@@ -38,6 +40,50 @@ const alertSelect = {
 } satisfies Prisma.TaskSelect;
 
 type AlertTask = Prisma.TaskGetPayload<{ select: typeof alertSelect }>;
+
+/** Un evento o bloque de tarea del día, para el resumen de la mañana. */
+export interface AgendaItem {
+  title: string;
+  startAt: Date;
+  endAt: Date;
+  allDay: boolean;
+  /** Bloque de tiempo reservado para una tarea. */
+  block: boolean;
+  workspaceId: string;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** «a, b y c». */
+const joinEs = (parts: string[]) =>
+  parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+
+/**
+ * Texto del resumen de la mañana: cuántos eventos, bloques y tareas hay hoy, con qué
+ * empieza el día y los primeros títulos de las tareas.
+ * «Tienes 2 eventos, 1 bloque de tiempo y 3 tareas para hoy. A las 9:00: Reunión. Tareas: …»
+ */
+export function digestBody(input: { tasks: string[]; overdue: number; agenda: AgendaItem[]; now: Date; timeZone: string }) {
+  const { tasks, overdue, agenda, now, timeZone } = input;
+  const events = agenda.filter((a) => !a.block).length;
+  const blocks = agenda.length - events;
+  const forToday = tasks.length - overdue;
+  const counts = [
+    events ? plural(events, 'evento', 'eventos') : null,
+    blocks ? plural(blocks, 'bloque de tiempo', 'bloques de tiempo') : null,
+    forToday ? plural(forToday, 'tarea para hoy', 'tareas para hoy') : null,
+    overdue ? plural(overdue, 'vencida', 'vencidas') : null,
+  ].filter((p): p is string => !!p);
+  const titles = tasks.slice(0, DIGEST_TITLES).join(', ') + (tasks.length > DIGEST_TITLES ? '…' : '');
+  // Sin calendario, el resumen de siempre.
+  if (agenda.length === 0) return `Tienes ${joinEs(counts)}: ${titles}`;
+
+  const next = agenda.find((a) => !a.allDay && a.endAt > now);
+  const allDay = agenda.find((a) => a.allDay);
+  const time = new Intl.DateTimeFormat('es', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone });
+  const first = next ? `A las ${time.format(next.startAt)}: ${next.title}` : allDay ? `Todo el día: ${allDay.title}` : null;
+  return [`Tienes ${joinEs(counts)}`, first, tasks.length ? `Tareas: ${titles}` : null].filter(Boolean).join('. ');
+}
 
 /**
  * Revisa cada minuto los recordatorios que llegaron a su hora y las tareas que
@@ -160,44 +206,93 @@ export class TaskAlertsService implements OnModuleInit, OnModuleDestroy {
       });
       if (count !== 1) continue;
 
-      const tasks = await this.prisma.task.findMany({
-        where: {
-          status: OPEN_STATUS,
-          archivedAt: null,
-          list: { project: { archivedAt: null, workspace: { members: { some: { userId: user.id } } } } },
-          OR: [{ assigneeId: user.id }, { assigneeId: null }],
-          AND: [
-            {
-              OR: [
-                { dueAt: { lt: bounds.end } },
-                { myDayEntries: { some: { userId: user.id, day: today } } },
-              ],
-            },
-          ],
-        },
-        select: { title: true, dueAt: true, list: { select: { project: { select: { workspaceId: true } } } } },
-        orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }],
-        take: 200,
-      });
-      if (tasks.length === 0) continue;
+      const [tasks, agenda] = await Promise.all([
+        this.prisma.task.findMany({
+          where: {
+            status: OPEN_STATUS,
+            archivedAt: null,
+            list: { project: { archivedAt: null, workspace: { members: { some: { userId: user.id } } } } },
+            OR: [{ assigneeId: user.id }, { assigneeId: null }],
+            AND: [
+              {
+                OR: [
+                  { dueAt: { lt: bounds.end } },
+                  { myDayEntries: { some: { userId: user.id, day: today } } },
+                ],
+              },
+            ],
+          },
+          select: { title: true, dueAt: true, list: { select: { project: { select: { workspaceId: true } } } } },
+          orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }],
+          take: 200,
+        }),
+        this.dayAgenda(user.id, bounds.start, bounds.end),
+      ]);
+      if (tasks.length === 0 && agenda.length === 0) continue;
 
       const overdue = tasks.filter((t) => t.dueAt && t.dueAt < bounds.start).length;
-      const forToday = tasks.length - overdue;
-      const parts = [
-        forToday ? `${forToday} ${forToday === 1 ? 'tarea' : 'tareas'} para hoy` : null,
-        overdue ? `${overdue} ${overdue === 1 ? 'vencida' : 'vencidas'}` : null,
-      ].filter(Boolean);
-      const titles = tasks.slice(0, DIGEST_TITLES).map((t) => t.title).join(', ');
-      const more = tasks.length > DIGEST_TITLES ? '…' : '';
-
+      const workspaceId = agenda[0]?.workspaceId ?? tasks[0]!.list.project.workspaceId;
       await this.notifications.notify([user.id], {
         kind: 'digest',
         title: 'Buenos días: tu día en DoTask',
-        body: `Tienes ${parts.join(' y ')}: ${titles}${more}`,
-        url: `/workspaces/${tasks[0]!.list.project.workspaceId}/mi-dia`,
+        body: digestBody({
+          tasks: tasks.map((t) => t.title),
+          overdue,
+          agenda,
+          now,
+          timeZone: user.timezone!,
+        }),
+        // El resumen abre la vista «Hoy» del calendario: agenda y tareas de hoy juntas.
+        url: `/workspaces/${workspaceId}/calendario`,
         tag: `digest-${bounds.day}`,
       });
     }
+  }
+
+  /**
+   * Eventos y bloques de tarea del día en los calendarios que ve el usuario (los suyos
+   * y los de sus espacios), con las repeticiones ya expandidas y en orden.
+   */
+  async dayAgenda(userId: string, start: Date, end: Date): Promise<AgendaItem[]> {
+    const rows = await this.prisma.calendarEvent.findMany({
+      where: {
+        calendar: {
+          OR: [{ ownerUserId: null }, { ownerUserId: userId }],
+          workspace: { members: { some: { userId } } },
+        },
+        startAt: { lt: end },
+        AND: [
+          { OR: [{ endAt: { gt: start } }, { recurrence: { not: Prisma.DbNull } }] },
+          // Bloques de tareas completadas, archivadas o en la Papelera: no cuentan.
+          { OR: [{ taskId: null }, { task: { status: OPEN_STATUS, ...activeTasksIn() } }] },
+        ],
+      },
+      select: {
+        title: true,
+        startAt: true,
+        endAt: true,
+        allDay: true,
+        timezone: true,
+        recurrence: true,
+        taskId: true,
+        calendar: { select: { workspaceId: true } },
+        exceptions: { select: { originalStart: true, cancelled: true, startAt: true, endAt: true, title: true } },
+      },
+      orderBy: { startAt: 'asc' },
+      take: 500,
+    });
+    return rows
+      .flatMap((row) => {
+        const base = { allDay: row.allDay, block: row.taskId !== null, workspaceId: row.calendar.workspaceId };
+        if (!row.recurrence) return [{ ...base, title: row.title, startAt: row.startAt, endAt: row.endAt }];
+        return expandOccurrences(
+          { ...row, recurrence: row.recurrence as unknown as Recurrence, exceptions: row.exceptions },
+          start,
+          end,
+        ).map((o) => ({ ...base, title: o.title ?? row.title, startAt: o.startAt, endAt: o.endAt }));
+      })
+      .filter((item) => item.startAt < end && item.endAt > start)
+      .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startAt.getTime() - b.startAt.getTime());
   }
 
   /** Avisa al responsable; si la tarea no tiene, a los miembros del espacio. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeQuickAdd, parseQuickAdd, quickAddFields } from '../naturalDate';
+import { describeEventQuickAdd, describeQuickAdd, parseEventQuickAdd, parseQuickAdd, quickAddFields } from '../naturalDate';
 
 // Lunes 14 de diciembre de 2026, 10:00 (hora local).
 const NOW = new Date(2026, 11, 14, 10, 0);
@@ -72,5 +72,66 @@ describe('campos y vista previa', () => {
   it('describe lo reconocido', () => {
     expect(describeQuickAdd(parseQuickAdd('Llamar mañana 5pm', NOW), NOW)).toBe('Vence mañana · aviso 17:00');
     expect(describeQuickAdd(parseQuickAdd('Regar cada lunes', NOW), NOW)).toBe('Vence hoy · se repite: cada semana: lun');
+  });
+});
+
+describe('parseEventQuickAdd («Crear evento»)', () => {
+  // Hueco de 10:00 a 10:30 del lunes 14.
+  const SLOT = { start: new Date(2026, 11, 14, 10, 0), end: new Date(2026, 11, 14, 10, 30), allDay: false };
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m);
+
+  const cases: [string, string, Date, Date][] = [
+    ['Reunión mañana de 3 a 4pm', 'Reunión', at(15, 15), at(15, 16)],
+    ['Reunión mañana de 3 a 4', 'Reunión', at(15, 15), at(15, 16)],
+    ['Clase de 9 a 11', 'Clase', at(14, 9), at(14, 11)],
+    ['Taller de 11 a 1pm', 'Taller', at(14, 11), at(14, 13)],
+    ['Demo el viernes 15:00-16:30', 'Demo', at(18, 15), at(18, 16, 30)],
+    ['Cena desde las 8 de la noche hasta las 10 de la noche', 'Cena', at(14, 20), at(14, 22)],
+    ['Turno de 10pm a 2am', 'Turno', at(14, 22), at(15, 2)],
+    // Una sola hora: dura lo que el hueco (30 min); «a la 1» es de la tarde.
+    ['Almuerzo el viernes a la 1', 'Almuerzo', at(18, 13), at(18, 13, 30)],
+    ['Llamada a las 9am', 'Llamada', at(14, 9), at(14, 9, 30)],
+    // Solo el día: conserva la hora del hueco.
+    ['Dentista el jueves', 'Dentista', at(17, 10), at(17, 10, 30)],
+  ];
+
+  it.each(cases)('«%s»', (input, title, start, end) => {
+    const r = parseEventQuickAdd(input, SLOT, NOW)!;
+    expect(r.title).toBe(title);
+    expect(r.start).toEqual(start);
+    expect(r.end).toEqual(end);
+    expect(r.allDay).toBe(false);
+  });
+
+  it('repeticiones en el formato de los eventos', () => {
+    const r = parseEventQuickAdd('Yoga cada martes 7am', SLOT, NOW)!;
+    expect(r).toMatchObject({ title: 'Yoga', start: at(15, 7), recurrence: { pattern: { type: 'weekly', daysOfWeek: ['tuesday'] } } });
+    // Con un día que no es de la serie, empieza en el primero que sí lo es.
+    expect(parseEventQuickAdd('Comité mañana de 3 a 4 cada jueves', SLOT, NOW)!.start).toEqual(at(17, 15));
+  });
+
+  it('en un hueco de «Todo el día» sigue siendo de todo el día', () => {
+    const slot = { start: new Date(2026, 11, 14), end: new Date(2026, 11, 15), allDay: true };
+    expect(parseEventQuickAdd('Cumpleaños de Ana el 3 de enero', slot, NOW)).toMatchObject({
+      title: 'Cumpleaños de Ana',
+      start: new Date(2027, 0, 3),
+      end: new Date(2027, 0, 4),
+      allDay: true,
+    });
+    // Con hora deja de serlo y dura 1 h.
+    expect(parseEventQuickAdd('Café mañana 5pm', slot, NOW)).toMatchObject({ start: at(15, 17), end: at(15, 18), allDay: false });
+  });
+
+  it('sin nada reconocible, o si todo era fecha, no interpreta', () => {
+    expect(parseEventQuickAdd('Comprar 2 kilos de arroz', SLOT, NOW)).toBeNull();
+    expect(parseEventQuickAdd('mañana de 3 a 4', SLOT, NOW)).toBeNull();
+    expect(parseEventQuickAdd('Partido 3-1', SLOT, NOW)).toBeNull();
+  });
+
+  it('describe lo reconocido', () => {
+    expect(describeEventQuickAdd(parseEventQuickAdd('Reunión mañana de 3 a 4pm', SLOT, NOW)!, NOW)).toBe('mañana · 15:00–16:00');
+    expect(describeEventQuickAdd(parseEventQuickAdd('Standup cada día 9:15', SLOT, NOW)!, NOW)).toBe(
+      'hoy · 09:15–09:45 · se repite: diariamente',
+    );
   });
 });

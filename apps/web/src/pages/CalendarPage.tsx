@@ -25,6 +25,7 @@ import {
   toCalendarItems,
   type CalendarEventDto,
   type EventScope,
+  newEventSlot,
 } from '../lib/calendarEvents';
 
 /** Cambio pendiente sobre un evento que se repite, a la espera de elegir a qué repeticiones afecta. */
@@ -125,6 +126,7 @@ export default function CalendarPage() {
       const api = calendarRef.current?.getApi();
       if (!shortcut || !api) return;
       e.preventDefault();
+      if (shortcut.type === 'create') setDraft(newEventSlot(api.getDate()));
       if (shortcut.type === 'today') api.today();
       if (shortcut.type === 'prev') api.prev();
       if (shortcut.type === 'next') api.next();
@@ -266,6 +268,7 @@ export default function CalendarPage() {
             onEventChange={onEventChange}
             onTaskDrop={onTaskDrop}
             onToggleTask={onToggleTask}
+            onCreate={() => setDraft(newEventSlot(calendarRef.current?.getApi().getDate() ?? new Date()))}
           />
         </div>
       </div>
